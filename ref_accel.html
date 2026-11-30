@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IMS Ref Accel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%2210.7 8.98 153.83 85.68%22%3E%3Crect fill=%22#e62a29%22 x=%2210.7%22 y=%228.98%22 width=%22153.83%22 height=%2285.68%22/%3E%3Cpath fill=%22#fff%22 d=%22M27.59,77.73V25.9H38.84V77.73Z%22/%3E%3Cpath fill=%22#fff%22 d=%22M99.25,77.73H88V52c0-.49,0-1,.07-1.63-.24.59-.47,1.09-.66,1.48L74.82,78.62,62.09,52c-.15-.35-.35-.89-.59-1.63V77.73H50.24V25.9H61.72L73.79,52.34c.34.78.76,1.87,1.25,3.25.5-1.38.92-2.47,1.26-3.25L88.74,25.9H99.25Z%22/%3E%3Cpath fill=%22#fff%22 d=%22M128.2,78.62a21.21,21.21,0,0,1-13-4,22.13,22.13,0,0,1-7.81-11.14l10.07-3.78a16.33,16.33,0,0,0,4.66,6A10.15,10.15,0,0,0,128.5,68a10.29,10.29,0,0,0,5.7-1.37,4.47,4.47,0,0,0,2.07-4,4,4,0,0,0-1.52-3,10.35,10.35,0,0,0-3.18-2q-1.66-.63-5.15-1.74c-1.53-.49-2.67-.88-3.44-1.15s-1.86-.7-3.29-1.29a20.71,20.71,0,0,1-3.26-1.63c-.74-.5-1.63-1.16-2.67-2a9.66,9.66,0,0,1-2.33-2.63,16.4,16.4,0,0,1-1.37-3.33,14.56,14.56,0,0,1-.59-4.18,13.24,13.24,0,0,1,4.89-10.44Q119.24,25,127.61,25a18.73,18.73,0,0,1,11.7,3.62A17.21,17.21,0,0,1,145.6,38l-10.07,3.26A8.62,8.62,0,0,0,127,35.68c-4.2,0-6.3,1.4-6.3,4.22a2.62,2.62,0,0,0,.6,1.7,6.13,6.13,0,0,0,2.14,1.48c1,.5,1.89.86,2.56,1.11s1.83.67,3.51,1.26,3.15,1.06,4.11,1.41,2.28.87,4,1.59a15.55,15.55,0,0,1,4,2.29,31.31,31.31,0,0,1,3,2.93,10.21,10.21,0,0,1,2.26,4,17,17,0,0,1,.7,5,14,14,0,0,1-5.47,11.62Q136.56,78.63,128.2,78.62Z%22/%3E%3C/svg%3E">
+<!--
+  Bluefy (Web Bluetooth) control app for the "IMS Ref Accel" firmware.
+  Must be served over HTTPS. No external dependencies.
+  BLE service and characteristic UUIDs must match src/BleService.h.
+-->
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --fg:#1d1f23;
+          --muted:#667; --line:#dde1e6; --accent:#2f5fd0; --ok:#1f8a4c;
+          --bad:#b4410c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#15171a; --card:#1e2126; --fg:#e8eaed; --muted:#9aa3ad;
+            --line:#30353c; --accent:#6e9bff; --ok:#4cc38a; --bad:#ff8a4c; } }
+  body { margin:0; font:16px/1.45 -apple-system, system-ui, sans-serif;
+         background:var(--bg); color:var(--fg); }
+  main { max-width:520px; margin:0 auto;
+         padding:calc(16px + env(safe-area-inset-top)) 16px 32px; }
+  .brand { margin:0 0 10px; }
+  .logo { height:48px; width:auto; display:block; }
+  .sub { color:var(--muted); margin:0 0 16px; font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line);
+          border-radius:12px; padding:16px; margin-bottom:16px; }
+  h2 { font-size:15px; margin:0 0 10px; }
+  dl { display:grid; grid-template-columns:max-content 1fr; gap:8px 16px;
+       margin:0; }
+  dt { color:var(--muted); }
+  dd { margin:0; font-variant-numeric:tabular-nums; text-align:right; }
+  button { font:inherit; width:100%; padding:12px; border-radius:10px;
+           border:1px solid var(--accent); background:var(--accent);
+           color:#fff; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--accent); }
+  button.danger { background:transparent; color:var(--bad); border-color:var(--bad); }
+  button:disabled { opacity:.5; }
+  .row { display:flex; gap:10px; }
+  .row button { flex:1; }
+  .pill { display:inline-block; padding:2px 10px; border-radius:999px;
+          font-size:13px; border:1px solid var(--line); }
+  .pill.ok { color:var(--ok); border-color:var(--ok); }
+  .pill.bad { color:var(--bad); border-color:var(--bad); }
+  .thr { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+  .thr label { display:flex; align-items:center; justify-content:center; gap:6px;
+               border:1px solid var(--line); border-radius:10px; padding:10px 0;
+               font-variant-numeric:tabular-nums; }
+  .thr label:has(input:checked) { border-color:var(--accent); color:var(--accent); }
+  .note { margin:10px 0 0; font-size:13px; color:var(--muted); }
+  .ilist { list-style:none; margin:0; padding:0; }
+  .ilist li { display:flex; justify-content:space-between; gap:10px; padding:11px 4px;
+              border-bottom:1px solid var(--line); cursor:pointer;
+              font-variant-numeric:tabular-nums; }
+  .ilist li:last-child { border-bottom:0; }
+  .ilist li.sel { background:color-mix(in srgb, var(--accent) 12%, transparent); }
+  .ilist .pk { color:var(--muted); white-space:nowrap; }
+  canvas { width:100%; height:240px; display:block; margin-top:8px; }
+  .legend { display:flex; gap:14px; font-size:13px; color:var(--muted); margin-top:6px; }
+  .sw { display:inline-block; width:12px; height:3px; border-radius:2px; vertical-align:middle;
+        margin-right:4px; }
+  :root { --cx:#d63b3b; --cy:#1f8a4c; --cz:#2f5fd0; --grid:#eceff2; }
+  @media (prefers-color-scheme: dark) {
+    :root { --cx:#ff6b6b; --cy:#4cc38a; --cz:#6e9bff; --grid:#262a30; } }
+  #msg { margin-top:10px; font-size:14px; color:var(--muted); min-height:1.4em; }
+</style>
+</head>
+<body>
+<main>
+  <header class="brand"><svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="10.7 8.98 153.83 85.68" role="img" aria-label="IMS"><rect fill="#e62a29" x="10.7" y="8.98" width="153.83" height="85.68"/><path fill="#fff" d="M27.59,77.73V25.9H38.84V77.73Z"/><path fill="#fff" d="M99.25,77.73H88V52c0-.49,0-1,.07-1.63-.24.59-.47,1.09-.66,1.48L74.82,78.62,62.09,52c-.15-.35-.35-.89-.59-1.63V77.73H50.24V25.9H61.72L73.79,52.34c.34.78.76,1.87,1.25,3.25.5-1.38.92-2.47,1.26-3.25L88.74,25.9H99.25Z"/><path fill="#fff" d="M128.2,78.62a21.21,21.21,0,0,1-13-4,22.13,22.13,0,0,1-7.81-11.14l10.07-3.78a16.33,16.33,0,0,0,4.66,6A10.15,10.15,0,0,0,128.5,68a10.29,10.29,0,0,0,5.7-1.37,4.47,4.47,0,0,0,2.07-4,4,4,0,0,0-1.52-3,10.35,10.35,0,0,0-3.18-2q-1.66-.63-5.15-1.74c-1.53-.49-2.67-.88-3.44-1.15s-1.86-.7-3.29-1.29a20.71,20.71,0,0,1-3.26-1.63c-.74-.5-1.63-1.16-2.67-2a9.66,9.66,0,0,1-2.33-2.63,16.4,16.4,0,0,1-1.37-3.33,14.56,14.56,0,0,1-.59-4.18,13.24,13.24,0,0,1,4.89-10.44Q119.24,25,127.61,25a18.73,18.73,0,0,1,11.7,3.62A17.21,17.21,0,0,1,145.6,38l-10.07,3.26A8.62,8.62,0,0,0,127,35.68c-4.2,0-6.3,1.4-6.3,4.22a2.62,2.62,0,0,0,.6,1.7,6.13,6.13,0,0,0,2.14,1.48c1,.5,1.89.86,2.56,1.11s1.83.67,3.51,1.26,3.15,1.06,4.11,1.41,2.28.87,4,1.59a15.55,15.55,0,0,1,4,2.29,31.31,31.31,0,0,1,3,2.93,10.21,10.21,0,0,1,2.26,4,17,17,0,0,1,.7,5,14,14,0,0,1-5.47,11.62Q136.56,78.63,128.2,78.62Z"/></svg></header>
+  <p class="sub">Reference accelerometer &middot; Bluetooth &middot; <span id="state" class="pill">disconnected</span></p>
+
+  <section class="card" id="connectCard">
+    <button id="connect">Connect</button>
+    <div id="msg"></div>
+  </section>
+
+  <section class="card" id="trigCard" hidden>
+    <h2>Trigger threshold</h2>
+    <div class="thr" id="thr">
+      <label><input type="radio" name="thr" value="1000"> 1 g</label>
+      <label><input type="radio" name="thr" value="2000"> 2 g</label>
+      <label><input type="radio" name="thr" value="3000"> 3 g</label>
+      <label><input type="radio" name="thr" value="4000"> 4 g</label>
+    </div>
+    <p class="note" id="thrmsg">Deviation from the resting value, on any axis.
+      Saved on the device.</p>
+  </section>
+
+  <section class="card" id="impCard" hidden>
+    <h2>Saved impacts <span id="impcount" class="note"></span></h2>
+    <ul class="ilist" id="ilist"></ul>
+    <p class="note" id="inone" hidden>No impacts saved yet.</p>
+  </section>
+
+  <section class="card" id="viewCard" hidden>
+    <h2 id="vtitle">Impact</h2>
+    <div class="note" id="vmeta" style="margin:0"></div>
+    <canvas id="vchart"></canvas>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--cx)"></i>X</span>
+      <span><i class="sw" style="background:var(--cy)"></i>Y</span>
+      <span><i class="sw" style="background:var(--cz)"></i>Z</span>
+    </div>
+    <p class="note">Outline view (min/max of each slice, so no spike is hidden). Full
+      resolution and CSV: web page over USB.</p>
+    <p class="row" style="margin:12px 0 0">
+      <button id="vdel" class="danger">Delete</button>
+      <button id="vclose" class="secondary">Close</button>
+    </p>
+  </section>
+
+  <section class="card" id="timeCard" hidden>
+    <h2>Date &amp; time</h2>
+    <dl>
+      <dt>Device time</dt><dd id="devtime">&ndash;</dd>
+      <dt>Set by</dt><dd id="timesrc">&ndash;</dd>
+      <dt>vs this phone</dt><dd id="timeoff">&ndash;</dd>
+    </dl>
+    <p style="margin:14px 0 0"><button id="sync" class="secondary">Sync time from this phone</button></p>
+  </section>
+
+  <section class="card" id="devCard" hidden>
+    <h2>Device</h2>
+    <dl>
+      <dt>Board</dt><dd id="board">&ndash;</dd>
+      <dt>Firmware</dt><dd id="fw">&ndash;</dd>
+      <dt>Accelerometer</dt><dd id="sensor">&ndash;</dd>
+      <dt>Logger</dt><dd id="logger">&ndash;</dd>
+      <dt>Saved impacts</dt><dd id="impacts">&ndash;</dd>
+      <dt>Battery</dt><dd id="bat">&ndash;</dd>
+      <dt>Uptime</dt><dd id="uptime">&ndash;</dd>
+    </dl>
+    <p style="margin:14px 0 0"><button id="disconnect" class="secondary">Disconnect</button></p>
+  </section>
+</main>
+<script>
+const SVC    = '5ecd0001-6499-44aa-bd1d-a87a8822b773';
+const STATUS = '5ecd0002-6499-44aa-bd1d-a87a8822b773';
+const TIME   = '5ecd0003-6499-44aa-bd1d-a87a8822b773';
+const CONFIG = '5ecd0005-6499-44aa-bd1d-a87a8822b773';  // uint16 LE threshold mg
+const LIST   = '5ecd0006-6499-44aa-bd1d-a87a8822b773';  // saved impacts (binary)
+const TRACE  = '5ecd0007-6499-44aa-bd1d-a87a8822b773';  // write request, notify frames
+const CONTROL = '5ecd0004-6499-44aa-bd1d-a87a8822b773'; // u8 op (1 = delete) + u32 id
+
+const $ = id => document.getElementById(id);
+let device = null, chStatus = null, chTime = null, chConfig = null, pollTimer = null;
+let chControl = null, chList = null, chTrace = null, listStored = -1, impacts = [], rx = null, shown = null;
+
+function setState(text, cls) {
+  $('state').textContent = text;
+  $('state').className = 'pill' + (cls ? ' ' + cls : '');
+}
+function msg(t) { $('msg').textContent = t; }
+
+function fmtUptime(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
+        m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return (d ? d + 'd ' : '') + (h ? h + 'h ' : '') + m + 'm ' + sec + 's';
+}
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    msg('Web Bluetooth is not available. On iPhone, open this page in the Bluefy app.');
+    return;
+  }
+  $('connect').disabled = true;
+  try {
+    msg('Choose "IMS Ref Accel"…');
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{services: [SVC]}, {namePrefix: 'IMS Ref'}],
+      optionalServices: [SVC]});
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    setState('connecting…');
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    chStatus = await svc.getCharacteristic(STATUS);
+    chTime = await svc.getCharacteristic(TIME);
+    // Config exists from fw 0.9.0; older firmware just hides the card.
+    try { chConfig = await svc.getCharacteristic(CONFIG); } catch (e) { chConfig = null; }
+    // Impact list + trace exist from fw 0.10.0.
+    try {
+      chList = await svc.getCharacteristic(LIST);
+      chTrace = await svc.getCharacteristic(TRACE);
+      chTrace.addEventListener('characteristicvaluechanged', onTraceFrame);
+      await chTrace.startNotifications();
+    } catch (e) { chList = chTrace = null; }
+    // Delete exists from fw 0.10.1; older firmware hides the button.
+    try { chControl = await svc.getCharacteristic(CONTROL); } catch (e) { chControl = null; }
+    setState('connected', 'ok');
+    msg('');
+    $('connectCard').hidden = true;
+    $('timeCard').hidden = false;
+    $('devCard').hidden = false;
+    $('trigCard').hidden = !chConfig;
+    $('impCard').hidden = !chList;
+    await syncTime();          // always set the clock on connect
+    await readConfig();
+    listStored = -1;           // readStatus() loads the list
+    await readStatus();
+    pollTimer = setInterval(readStatus, 2000);
+  } catch (e) {
+    setState('disconnected', 'bad');
+    msg(e.name === 'NotFoundError' ? 'No device selected.' : 'Connect failed: ' + e.message);
+  } finally {
+    $('connect').disabled = false;
+  }
+}
+
+async function syncTime() {
+  if (!chTime) return;
+  const buf = new DataView(new ArrayBuffer(8));
+  buf.setBigUint64(0, BigInt(Date.now()), true);   // little-endian ms
+  await chTime.writeValue(buf);
+}
+
+async function readConfig() {
+  if (!chConfig) return;
+  try {
+    const v = await chConfig.readValue();
+    const mg = v.getUint16(0, true);
+    document.querySelectorAll('#thr input').forEach(r => { r.checked = +r.value === mg; });
+  } catch (e) { /* transient */ }
+}
+
+document.querySelectorAll('#thr input').forEach(r => r.addEventListener('change', async () => {
+  if (!chConfig) return;
+  const buf = new DataView(new ArrayBuffer(2));
+  buf.setUint16(0, +r.value, true);
+  try {
+    await chConfig.writeValue(buf);
+    $('thrmsg').textContent = 'Threshold set to ' + (r.value / 1000) + ' g (saved on the device).';
+  } catch (e) {
+    $('thrmsg').textContent = 'Setting threshold failed: ' + e.message;
+  }
+  await readConfig();          // show what the device actually uses
+}));
+
+// ---------------- saved impacts ----------------
+function fmtTime(epoch_s, synced) {
+  if (!synced) return 'time not set';
+  return new Date(epoch_s * 1000).toLocaleString(undefined, {month: 'short',
+    day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'});
+}
+function fmtPeak(mg, axis) {
+  return (mg >= 0 ? '+' : '') + (mg / 1000).toFixed(2) + ' g ' + 'XYZ'[axis];
+}
+
+async function readList() {
+  if (!chList) return;
+  try {
+    const v = await chList.readValue();
+    const n = v.getUint8(0), cap = v.getUint8(1);
+    impacts = [];
+    for (let i = 0; i < n && 2 + 12 * (i + 1) <= v.byteLength; i++) {
+      const o = 2 + 12 * i;
+      impacts.push({id: v.getUint32(o, true), epoch: v.getUint32(o + 4, true),
+        peak: v.getInt16(o + 8, true), axis: v.getUint8(o + 10),
+        synced: (v.getUint8(o + 11) & 1) === 1});
+    }
+    $('impcount').textContent = '· ' + n + ' / ' + cap;
+    renderList();
+  } catch (e) { /* transient; retried on the next status change */ listStored = -1; }
+}
+
+function renderList() {
+  $('inone').hidden = impacts.length > 0;
+  const ul = $('ilist');
+  ul.innerHTML = '';
+  for (const I of impacts) {
+    const li = document.createElement('li');
+    if (shown === I.id) li.className = 'sel';
+    li.innerHTML = '<span>#' + I.id + ' · ' + fmtTime(I.epoch, I.synced) +
+      '</span><span class="pk">' + fmtPeak(I.peak, I.axis) + '</span>';
+    li.onclick = () => openImpact(I.id);
+    ul.appendChild(li);
+  }
+}
+
+async function openImpact(id) {
+  if (!chTrace) return;
+  shown = id;
+  renderList();
+  rx = {id, hdr: null, env: null, got: 0};
+  $('viewCard').hidden = false;
+  $('vdel').hidden = !chControl;
+  $('vdel').disabled = false;
+  $('vtitle').textContent = 'Impact #' + id;
+  $('vmeta').textContent = 'Loading over Bluetooth…';
+  clearChart();
+  $('viewCard').scrollIntoView({behavior: 'smooth', block: 'start'});
+  const req = new DataView(new ArrayBuffer(6));
+  req.setUint32(0, id, true);
+  req.setUint16(4, 400, true);   // outline points
+  try { await chTrace.writeValue(req); }
+  catch (e) { $('vmeta').textContent = 'Request failed: ' + e.message; rx = null; }
+}
+
+// Notification frames: 1 header, 2 data, 3 end, 4 error (src/BleService.h).
+function onTraceFrame(ev) {
+  const v = ev.target.value;
+  if (!rx || v.byteLength < 2) return;
+  const type = v.getUint8(0);
+  if (type === 1 && v.byteLength >= 39) {
+    const h = {id: v.getUint32(1, true), samples: v.getUint32(5, true),
+      odr: v.getUint16(9, true), trig: v.getUint32(11, true), peakIdx: v.getUint32(15, true),
+      peak: v.getInt32(19, true), axis: v.getUint8(23), thr: v.getUint16(24, true),
+      k: v.getFloat32(26, true), epoch: v.getUint32(30, true), synced: (v.getUint8(34) & 1) === 1,
+      buckets: v.getUint16(35, true), bsize: v.getUint16(37, true)};
+    if (h.id !== rx.id) return;
+    rx.hdr = h;
+    rx.env = new Int16Array(h.buckets * 6);
+  } else if (type === 2 && rx.hdr) {
+    const start = v.getUint16(1, true), n = Math.floor((v.byteLength - 3) / 12);
+    for (let b = 0; b < n; b++) for (let k = 0; k < 6; k++) {
+      const i = (start + b) * 6 + k;
+      if (i < rx.env.length) rx.env[i] = v.getInt16(3 + (b * 6 + k) * 2, true);
+    }
+    rx.got = Math.max(rx.got, start + n);
+    $('vmeta').textContent = 'Loading… ' + Math.round(100 * rx.got / rx.hdr.buckets) + '%';
+  } else if (type === 3 && rx.hdr) {
+    const h = rx.hdr;
+    $('vmeta').textContent = fmtTime(h.epoch, h.synced) + ' · peak ' + fmtPeak(h.peak, h.axis) +
+      ' (from baseline) · threshold ' + (h.thr / 1000) + ' g · ' + h.samples + ' samples at ' +
+      h.odr + ' Hz';
+    drawTrace(h, rx.env);
+  } else if (type === 4) {
+    $('vmeta').textContent = ['', 'Impact not found (deleted?).', 'Device busy, try again.',
+      'Flash read error.'][v.getUint8(1)] || 'Error.';
+    if (v.getUint8(1) === 1) readList();
+  }
+}
+
+function clearChart() {
+  const cv = $('vchart');
+  cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+}
+
+function drawTrace(h, env) {
+  const cv = $('vchart'), cs = getComputedStyle(document.documentElement);
+  const col = n => cs.getPropertyValue(n).trim();
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const c = cv.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  const g = h.k / 1000, nb = h.buckets;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < env.length; i++) { const v = env[i] * g; if (v < lo) lo = v; if (v > hi) hi = v; }
+  const pad = (hi - lo) * 0.08 || 0.1; lo -= pad; hi += pad;
+  const padL = 40, padB = 18, top = 6, pw = W - padL - 4, ph = H - padB - top;
+  const X = b => padL + (b + 0.5) / nb * pw;
+  const Y = v => top + (hi - v) / (hi - lo) * ph;
+  c.font = '11px -apple-system, system-ui, sans-serif';
+  c.lineWidth = 1;
+  // grid: g on the left, seconds from trigger along the bottom
+  const raw = (hi - lo) / 4, p10 = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p10;
+  const ys = (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p10;
+  for (let v = Math.ceil(lo / ys) * ys; v <= hi; v += ys) {
+    const yy = Math.round(Y(v)) + 0.5;
+    c.strokeStyle = col('--grid'); c.beginPath(); c.moveTo(padL, yy); c.lineTo(W, yy); c.stroke();
+    c.fillStyle = col('--muted'); c.fillText(v.toFixed(ys < 1 ? 1 : 0) + 'g', 2, yy + 4);
+  }
+  const t0 = -h.trig / h.odr, t1 = (h.samples - h.trig) / h.odr;
+  for (let s = Math.ceil(t0); s <= t1; s++) {
+    const xx = Math.round(padL + (s - t0) / (t1 - t0) * pw) + 0.5;
+    c.strokeStyle = col('--grid'); c.beginPath(); c.moveTo(xx, top); c.lineTo(xx, top + ph); c.stroke();
+    c.fillStyle = col('--muted'); c.fillText(s + 's', xx - 6, H - 4);
+  }
+  // trigger marker
+  const tx = Math.round(X(h.trig / h.bsize)) + 0.5;
+  c.strokeStyle = col('--bad'); c.setLineDash([4, 3]);
+  c.beginPath(); c.moveTo(tx, top); c.lineTo(tx, top + ph); c.stroke(); c.setLineDash([]);
+  // envelopes
+  const cols = [col('--cx'), col('--cy'), col('--cz')];
+  c.lineWidth = 1.25;
+  for (let a = 0; a < 3; a++) {
+    c.strokeStyle = cols[a];
+    c.beginPath();
+    for (let b = 0; b < nb; b++) {
+      const mn = env[b * 6 + 2 * a] * g, mx = env[b * 6 + 2 * a + 1] * g;
+      if (b === 0) c.moveTo(X(b), Y(mx)); else c.lineTo(X(b), Y(mx));
+      c.lineTo(X(b), Y(mn));
+    }
+    c.stroke();
+  }
+  // peak marker on its axis, at the bucket extreme nearest the peak's sign
+  const pb = Math.min(nb - 1, Math.floor(h.peakIdx / h.bsize)), a = h.axis;
+  const pv = (h.peak >= 0 ? env[pb * 6 + 2 * a + 1] : env[pb * 6 + 2 * a]) * g;
+  c.strokeStyle = col('--fg'); c.lineWidth = 1.5;
+  c.beginPath(); c.arc(X(pb), Y(pv), 5, 0, 7); c.stroke();
+  c.fillStyle = col('--fg');
+  const lab = pv.toFixed(2) + ' g ' + 'XYZ'[a];
+  c.fillText(lab, Math.min(X(pb) + 8, W - c.measureText(lab).width - 2), Math.max(Y(pv) - 8, top + 10));
+}
+
+$('vclose').addEventListener('click', () => { $('viewCard').hidden = true; shown = null; renderList(); });
+
+$('vdel').addEventListener('click', async () => {
+  const id = shown;
+  if (id === null || !chControl) return;
+  if (!confirm('Delete impact #' + id + ' from the device?\nThis cannot be undone.')) return;
+  $('vdel').disabled = true;
+  try {
+    const cmd = new DataView(new ArrayBuffer(5));
+    cmd.setUint8(0, 0x01);
+    cmd.setUint32(1, id, true);
+    await chControl.writeValue(cmd);
+    await new Promise(r => setTimeout(r, 300)); // device updates the list
+    await readList();
+    if (impacts.some(I => I.id === id)) {
+      $('vmeta').textContent = 'Delete refused (the impact may still be saving). Try again.';
+      $('vdel').disabled = false;
+      return;
+    }
+    rx = null;
+    shown = null;
+    $('viewCard').hidden = true;
+    renderList();
+    $('impcount').textContent += ' · #' + id + ' deleted';
+  } catch (e) {
+    $('vmeta').textContent = 'Delete failed: ' + e.message;
+    $('vdel').disabled = false;
+  }
+});
+
+async function readStatus() {
+  if (!chStatus) return;
+  try {
+    const v = await chStatus.readValue();
+    const j = JSON.parse(new TextDecoder().decode(v));
+    $('board').textContent = j.board;
+    $('fw').textContent = j.fw;
+    $('sensor').textContent = j.sensor === 'none' ? 'not fitted' : j.sensor;
+    $('uptime').textContent = fmtUptime(j.uptime_s);
+    // Fields added in fw 0.7.0 / 0.8.0; older firmware leaves them as dashes.
+    $('logger').textContent = j.logger || '–';
+    $('impacts').textContent = j.stored !== undefined
+      ? j.stored + ' / ' + j.capacity : '–';
+    // fw 0.12.0+. The % is a voltage estimate, shown only on battery (the
+    // charger lifts the voltage on USB).
+    if (j.bat !== undefined) {
+      const v = (j.mv / 1000).toFixed(2) + ' V';
+      $('bat').textContent = j.bat === 'charging' ? 'charging (USB) · ' + v
+        : j.bat === 'charged' ? 'charged (USB) · ' + v
+        : j.pct + '% · ' + v + (j.low ? ' · LOW' : '');
+    }
+    if (chList && j.stored !== undefined && j.stored !== listStored) {
+      listStored = j.stored;
+      readList();
+    }
+    if (j.time_synced) {
+      const d = new Date(j.epoch_ms);
+      $('devtime').textContent = d.toLocaleString(undefined, {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+        second: '2-digit'});
+      $('timesrc').textContent = {web: 'web page (USB)', ble: 'Bluefy'}[j.time_source] || j.time_source;
+      // The status value is refreshed once per second on the device.
+      const off = (j.epoch_ms - Date.now()) / 1000;
+      $('timeoff').textContent = (off >= 0 ? '+' : '') + off.toFixed(1) + ' s';
+    } else {
+      $('devtime').textContent = 'not set';
+      $('timesrc').textContent = '–';
+      $('timeoff').textContent = '–';
+    }
+  } catch (e) {
+    /* transient read error; disconnect handler covers real drops */
+  }
+}
+
+function onDisconnected() {
+  clearInterval(pollTimer);
+  chStatus = chTime = chConfig = chList = chTrace = chControl = null;
+  rx = null;
+  setState('disconnected', 'bad');
+  $('connectCard').hidden = false;
+  $('timeCard').hidden = true;
+  $('devCard').hidden = true;
+  $('trigCard').hidden = true;
+  $('impCard').hidden = true;
+  $('viewCard').hidden = true;
+  msg('Disconnected.');
+}
+
+$('connect').addEventListener('click', connect);
+$('sync').addEventListener('click', async () => {
+  $('sync').disabled = true;
+  try { await syncTime(); await readStatus(); }
+  catch (e) { msg('Sync failed: ' + e.message); }
+  finally { $('sync').disabled = false; }
+});
+$('disconnect').addEventListener('click', () => device && device.gatt.disconnect());
+</script>
+</body>
+</html>
