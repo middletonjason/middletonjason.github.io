@@ -76,6 +76,14 @@
     <div id="msg"></div>
   </section>
 
+  <section class="card" id="armCard" hidden>
+    <h2>Logger &middot; <span id="armstate" class="pill">&ndash;</span></h2>
+    <button id="armbtn" disabled>&ndash;</button>
+    <p class="note" id="armmsg">Disarm while driving so road bumps are not
+      saved; arm just before the test. The device re-arms itself at power-up
+      and when woken by its button.</p>
+  </section>
+
   <section class="card" id="trigCard" hidden>
     <h2>Trigger threshold</h2>
     <div class="thr" id="thr">
@@ -194,6 +202,7 @@ async function connect() {
     $('timeCard').hidden = false;
     $('devCard').hidden = false;
     $('trigCard').hidden = !chConfig;
+    $('armCard').hidden = !chControl;
     $('impCard').hidden = !chList;
     await syncTime();          // always set the clock on connect
     await readConfig();
@@ -236,6 +245,48 @@ document.querySelectorAll('#thr input').forEach(r => r.addEventListener('change'
   }
   await readConfig();          // show what the device actually uses
 }));
+
+// ---------------- arm / disarm (Control 0x02 / 0x03, fw 0.13.0) ----------------
+let loggerState = null, armBusy = false;
+
+function renderArm() {
+  const s = loggerState;
+  const pill = $('armstate');
+  pill.textContent = s === 'armed' ? 'ARMED' : s === 'capturing' ? 'CAPTURING'
+    : s === 'disarmed' ? 'DISARMED' : (s || '–');
+  pill.className = 'pill ' + (s === 'armed' || s === 'capturing' ? 'ok' : 'bad');
+  const btn = $('armbtn');
+  const armed = s === 'armed' || s === 'capturing';
+  btn.textContent = armed ? 'Disarm (no triggering)' : 'Arm';
+  btn.className = armed ? 'danger' : '';
+  btn.disabled = armBusy || !chControl || !s;
+}
+
+$('armbtn').addEventListener('click', async () => {
+  if (!chControl || armBusy) return;
+  const want = !(loggerState === 'armed' || loggerState === 'capturing');
+  armBusy = true;
+  renderArm();
+  $('armmsg').textContent = want ? 'Arming…' : 'Disarming…';
+  try {
+    await chControl.writeValue(new Uint8Array([want ? 0x02 : 0x03]));
+    // The status value refreshes once a second on the device.
+    await new Promise(r => setTimeout(r, 1300));
+    await readStatus();
+    const ok = want ? loggerState === 'armed' || loggerState === 'capturing'
+                    : loggerState === 'disarmed' || loggerState === 'capturing';
+    $('armmsg').textContent = !ok
+      ? (want ? 'Did not arm (no accelerometer, or firmware older than 0.13.0).'
+              : 'Did not disarm (firmware older than 0.13.0?).')
+      : loggerState === 'capturing' ? 'Finishing the capture in progress…'
+      : want ? 'Armed: impacts above the threshold will be saved.'
+             : 'Disarmed: nothing will be saved until you arm again.';
+  } catch (e) {
+    $('armmsg').textContent = (want ? 'Arm' : 'Disarm') + ' failed: ' + e.message;
+  }
+  armBusy = false;
+  renderArm();
+});
 
 // ---------------- saved impacts ----------------
 function fmtTime(epoch_s, synced) {
@@ -436,6 +487,8 @@ async function readStatus() {
     $('uptime').textContent = fmtUptime(j.uptime_s);
     // Fields added in fw 0.7.0 / 0.8.0; older firmware leaves them as dashes.
     $('logger').textContent = j.logger || '–';
+    loggerState = j.logger || null;
+    renderArm();
     $('impacts').textContent = j.stored !== undefined
       ? j.stored + ' / ' + j.capacity : '–';
     // fw 0.12.0+. The % is a voltage estimate, shown only on battery (the
@@ -478,6 +531,8 @@ function onDisconnected() {
   $('timeCard').hidden = true;
   $('devCard').hidden = true;
   $('trigCard').hidden = true;
+  $('armCard').hidden = true;
+  loggerState = null;
   $('impCard').hidden = true;
   $('viewCard').hidden = true;
   msg('Disconnected.');
