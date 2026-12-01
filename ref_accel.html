@@ -101,6 +101,20 @@
     <ul class="ilist" id="ilist"></ul>
     <p class="note" id="inone" hidden>No impacts saved yet.</p>
     <p style="margin:14px 0 0"><button id="delall" class="danger" hidden>Delete all impacts&hellip;</button></p>
+    <div id="delbox" hidden style="margin-top:12px">
+      <p class="note" style="margin:0 0 8px">This permanently deletes <b id="delcount"></b>.
+        Type <b>DELETE</b> to confirm.</p>
+      <input id="deltext" type="text" autocomplete="off" autocapitalize="characters"
+             spellcheck="false" placeholder="DELETE"
+             style="font:inherit; width:100%; box-sizing:border-box; padding:10px;
+                    border-radius:10px; border:1px solid var(--line);
+                    background:var(--bg); color:var(--fg)">
+      <p class="row" style="margin:10px 0 0">
+        <button id="delgo" class="danger" disabled>Delete all</button>
+        <button id="delcancel" class="secondary">Cancel</button>
+      </p>
+    </div>
+    <p class="note" id="delmsg"></p>
   </section>
 
   <section class="card" id="viewCard" hidden>
@@ -328,7 +342,7 @@ async function readList() {
 
 function renderList() {
   $('inone').hidden = impacts.length > 0;
-  $('delall').hidden = !chControl || impacts.length === 0;
+  $('delall').hidden = !chControl || impacts.length === 0 || !$('delbox').hidden;
   const ul = $('ilist');
   ul.innerHTML = '';
   for (const I of impacts) {
@@ -488,34 +502,60 @@ $('vdel').addEventListener('click', async () => {
   }
 });
 
-// Delete all: Control 0x04 + "DELETE" (fw 0.14.0). Older firmware ignores
-// it, which the read-back below reports.
-$('delall').addEventListener('click', async () => {
-  if (!chControl) return;
+// Delete all: Control 0x04 + "DELETE" (fw 0.14.0+; older firmware ignores
+// it). Confirmed by typing DELETE in the page (no prompt(): not reliable in
+// every in-app browser).
+let fwVersion = '';
+function fwAtLeast(maj, min) {
+  const m = /^(\d+)\.(\d+)/.exec(fwVersion);
+  return !!m && (+m[1] > maj || (+m[1] === maj && +m[2] >= min));
+}
+function closeDelBox() {
+  $('delbox').hidden = true;
+  $('deltext').value = '';
+  $('delgo').disabled = true;
+  $('delall').hidden = !chControl || impacts.length === 0;
+}
+$('delall').addEventListener('click', () => {
+  $('delmsg').textContent = '';
+  if (!fwAtLeast(0, 14)) {
+    $('delmsg').textContent = 'Delete all needs device firmware 0.14.0 or later (this device has ' +
+      (fwVersion || 'unknown') + ').';
+    return;
+  }
   const n = impacts.length;
-  if (!confirm('Delete ALL ' + n + ' saved impact' + (n === 1 ? '' : 's') +
-               ' from the device?\nThis cannot be undone.')) return;
-  $('delall').disabled = true;
+  $('delcount').textContent = 'all ' + n + ' saved impact' + (n === 1 ? '' : 's');
+  $('delall').hidden = true;
+  $('delbox').hidden = false;
+  $('deltext').focus();
+});
+$('deltext').addEventListener('input', () => {
+  $('delgo').disabled = $('deltext').value.trim().toUpperCase() !== 'DELETE';
+});
+$('delcancel').addEventListener('click', closeDelBox);
+$('delgo').addEventListener('click', async () => {
+  if (!chControl || $('deltext').value.trim().toUpperCase() !== 'DELETE') return;
+  $('delgo').disabled = true;
+  $('delmsg').textContent = 'Deleting…';
   try {
     const cmd = new Uint8Array(7);
     cmd[0] = 0x04;
     cmd.set(new TextEncoder().encode('DELETE'), 1);
     await chControl.writeValue(cmd);
-    await new Promise(r => setTimeout(r, 400)); // device updates the list
+    await new Promise(r => setTimeout(r, 500)); // device updates the list
     await readList();
     if (impacts.length > 0) {
-      $('impcount').textContent += ' · delete all refused (impact still saving,' +
-        ' or firmware older than 0.14.0)';
+      $('delmsg').textContent = 'Refused: an impact is still being saved. Wait a few seconds and try again.';
     } else {
       rx = null;
       shown = null;
       $('viewCard').hidden = true;
-      $('impcount').textContent += ' · all deleted';
+      $('delmsg').textContent = 'All impacts deleted.';
     }
   } catch (e) {
-    $('impcount').textContent += ' · delete all failed: ' + e.message;
+    $('delmsg').textContent = 'Delete all failed: ' + e.message;
   }
-  $('delall').disabled = false;
+  closeDelBox();
 });
 
 async function readStatus() {
@@ -525,6 +565,7 @@ async function readStatus() {
     const j = JSON.parse(new TextDecoder().decode(v));
     $('board').textContent = j.board;
     $('fw').textContent = j.fw;
+    fwVersion = j.fw || '';
     $('sensor').textContent = j.sensor === 'none' ? 'not fitted' : j.sensor;
     $('uptime').textContent = fmtUptime(j.uptime_s);
     // Fields added in fw 0.7.0 / 0.8.0; older firmware leaves them as dashes.
@@ -576,6 +617,10 @@ function onDisconnected() {
   $('trigCard').hidden = true;
   $('armCard').hidden = true;
   loggerState = null;
+  fwVersion = '';
+  $('delbox').hidden = true;
+  $('deltext').value = '';
+  $('delmsg').textContent = '';
   $('impCard').hidden = true;
   $('viewCard').hidden = true;
   msg('Disconnected.');
