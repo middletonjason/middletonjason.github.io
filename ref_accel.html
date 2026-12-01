@@ -138,6 +138,7 @@
       <dt>Logger</dt><dd id="logger">&ndash;</dd>
       <dt>Saved impacts</dt><dd id="impacts">&ndash;</dd>
       <dt>Battery</dt><dd id="bat">&ndash;</dd>
+      <dt>Started by</dt><dd id="rst">&ndash;</dd>
       <dt>Uptime</dt><dd id="uptime">&ndash;</dd>
     </dl>
     <p style="margin:14px 0 0"><button id="disconnect" class="secondary">Disconnect</button></p>
@@ -245,6 +246,15 @@ document.querySelectorAll('#thr input').forEach(r => r.addEventListener('change'
   }
   await readConfig();          // show what the device actually uses
 }));
+
+// fw 0.13.1: why the board started, and what ended the last sleep. A
+// "power-on" with a short uptime after a knock means the battery
+// connection dropped, not the button.
+function fmtStart(rst, wake, ign) {
+  let s = rst + (wake && wake !== 'boot' ? ', woken by ' + wake : '');
+  if (ign) s += ' · ' + ign + ' short press' + (ign === 1 ? '' : 'es') + ' ignored';
+  return s;
+}
 
 // ---------------- arm / disarm (Control 0x02 / 0x03, fw 0.13.0) ----------------
 let loggerState = null, armBusy = false;
@@ -488,6 +498,7 @@ async function readStatus() {
     // Fields added in fw 0.7.0 / 0.8.0; older firmware leaves them as dashes.
     $('logger').textContent = j.logger || '–';
     loggerState = j.logger || null;
+    if (j.rst !== undefined) $('rst').textContent = fmtStart(j.rst, j.wake, j.ign);
     renderArm();
     $('impacts').textContent = j.stored !== undefined
       ? j.stored + ' / ' + j.capacity : '–';
