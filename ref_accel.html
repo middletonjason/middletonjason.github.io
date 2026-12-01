@@ -100,6 +100,7 @@
     <h2>Saved impacts <span id="impcount" class="note"></span></h2>
     <ul class="ilist" id="ilist"></ul>
     <p class="note" id="inone" hidden>No impacts saved yet.</p>
+    <p style="margin:14px 0 0"><button id="delall" class="danger" hidden>Delete all impacts&hellip;</button></p>
   </section>
 
   <section class="card" id="viewCard" hidden>
@@ -327,6 +328,7 @@ async function readList() {
 
 function renderList() {
   $('inone').hidden = impacts.length > 0;
+  $('delall').hidden = !chControl || impacts.length === 0;
   const ul = $('ilist');
   ul.innerHTML = '';
   for (const I of impacts) {
@@ -484,6 +486,36 @@ $('vdel').addEventListener('click', async () => {
     $('vmeta').textContent = 'Delete failed: ' + e.message;
     $('vdel').disabled = false;
   }
+});
+
+// Delete all: Control 0x04 + "DELETE" (fw 0.14.0). Older firmware ignores
+// it, which the read-back below reports.
+$('delall').addEventListener('click', async () => {
+  if (!chControl) return;
+  const n = impacts.length;
+  if (!confirm('Delete ALL ' + n + ' saved impact' + (n === 1 ? '' : 's') +
+               ' from the device?\nThis cannot be undone.')) return;
+  $('delall').disabled = true;
+  try {
+    const cmd = new Uint8Array(7);
+    cmd[0] = 0x04;
+    cmd.set(new TextEncoder().encode('DELETE'), 1);
+    await chControl.writeValue(cmd);
+    await new Promise(r => setTimeout(r, 400)); // device updates the list
+    await readList();
+    if (impacts.length > 0) {
+      $('impcount').textContent += ' · delete all refused (impact still saving,' +
+        ' or firmware older than 0.14.0)';
+    } else {
+      rx = null;
+      shown = null;
+      $('viewCard').hidden = true;
+      $('impcount').textContent += ' · all deleted';
+    }
+  } catch (e) {
+    $('impcount').textContent += ' · delete all failed: ' + e.message;
+  }
+  $('delall').disabled = false;
 });
 
 async function readStatus() {
