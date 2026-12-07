@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wedge Signal Scanner</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --text: #1c1e21; --muted: #6b7280; --line: #e3e5e8;
+    --accent: #2563eb; --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111317; --card: #1b1e24; --text: #e8eaed; --muted: #9aa0a6; --line: #2c3038;
+            --accent: #60a5fa; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 0 40px; }
+  header { padding: 14px 16px 6px; display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot.on { background: var(--ok); }
+  nav { display: flex; gap: 6px; padding: 6px 12px; position: sticky; top: 0; background: var(--bg); z-index: 2; }
+  nav button { flex: 1; background: var(--card); color: var(--text); border: 1px solid var(--line); }
+  nav button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  section { display: none; padding: 6px 12px; }
+  section.active { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
+  button { font: inherit; padding: 10px 14px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  button.danger { background: var(--bad); }
+  button:disabled { opacity: .45; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row > button { flex: 1; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; }
+  .kv div:nth-child(odd) { color: var(--muted); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  ul.devs { list-style: none; margin: 0; padding: 0; }
+  ul.devs li { padding: 10px 4px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 10px; cursor: pointer; }
+  ul.devs li.sel { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .tablewrap { overflow-x: auto; }
+  progress { width: 100%; }
+  #toast { position: fixed; left: 12px; right: 12px; bottom: 16px; background: #000c; color: #fff; padding: 10px 14px;
+           border-radius: 10px; display: none; z-index: 10; }
+  textarea { width: 100%; height: 160px; font: 11px ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <span id="connDot" class="dot"></span>
+  <h1>Wedge Signal Scanner</h1>
+  <button id="btnConnect">Connect</button>
+</header>
+<nav>
+  <button data-tab="status" class="active">Status</button>
+  <button data-tab="wedge">Wedge</button>
+  <button data-tab="trips">Trips</button>
+  <button data-tab="log">Log</button>
+</nav>
+
+<section id="tab-status" class="active">
+  <div class="card">
+    <h2>Device</h2>
+    <div class="kv" id="statusKv"><div>State</div><div>Not connected</div></div>
+  </div>
+  <div class="card">
+    <h2>Clock</h2>
+    <p class="muted" id="clockInfo">The device clock is synced from this phone automatically on connect.</p>
+    <div class="row"><button id="btnSync" disabled>Sync clock now</button></div>
+  </div>
+</section>
+
+<section id="tab-wedge">
+  <div class="card">
+    <h2>Monitored device</h2>
+    <div id="targetInfo" class="muted">Not connected</div>
+  </div>
+  <div class="card">
+    <h2>Scan for BLE devices</h2>
+    <p class="muted">The scanner listens for 10 s and lists nearby advertisers. Tap one to monitor it.</p>
+    <div class="row"><button id="btnDiscover" disabled>Scan</button></div>
+    <progress id="discProg" max="100" value="0" style="display:none"></progress>
+    <ul class="devs" id="devList"></ul>
+  </div>
+</section>
+
+<section id="tab-trips">
+  <div class="card">
+    <h2>Trips</h2>
+    <p class="muted">A trip runs from USB on until the Wedge signal is lost after USB off. The tail is expected to be about 240 s.</p>
+    <div class="tablewrap"><table id="tripTable"></table></div>
+  </div>
+  <div class="card">
+    <h2>Wedge seen while vehicle off</h2>
+    <div class="tablewrap"><table id="offTable"></table></div>
+  </div>
+</section>
+
+<section id="tab-log">
+  <div class="card">
+    <h2>Log data</h2>
+    <p class="muted" id="logInfo">No log downloaded.</p>
+    <progress id="logProg" max="100" value="0" style="display:none"></progress>
+    <div class="row">
+      <button id="btnDownload" disabled>Download log</button>
+      <button id="btnShare" class="secondary" disabled>Share CSV</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="btnClear" class="danger" disabled>Clear device log</button>
+    </div>
+    <div id="csvFallback" style="display:none; margin-top:10px">
+      <p class="muted">Sharing isn't available here. Copy the CSV below.</p>
+      <textarea id="csvText" readonly></textarea>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Events</h2>
+    <div class="tablewrap"><table id="logTable"></table></div>
+  </div>
+</section>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+const NUS_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const NUS_RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // app -> device
+const NUS_TX      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // device -> app
+const EVENTS = { 1: 'BOOT', 2: 'USB_ON', 3: 'USB_OFF', 4: 'BLE_DETECTED', 5: 'BLE_LOST', 6: 'TIME_SYNC', 7: 'LOG_CLEARED' };
+const EXPECTED_TAIL_S = 240, TAIL_TOLERANCE_S = 30;
+
+const $ = id => document.getElementById(id);
+let device = null, rxChar = null, rxBuf = '';
+let pending = null;          // { collect(line) -> bool done, resolve, reject, timer }
+const queue = [];
+let statusTimer = null;
+let records = JSON.parse(localStorage.getItem('wss.records') || '[]');
+let lastStatus = null;
+
+// ---------- UI helpers ----------
+function toast(msg, ms = 2500) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', ms);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + b.dataset.tab));
+});
+const pad = n => String(n).padStart(2, '0');
+function fmtDate(epoch) {
+  const d = new Date(epoch * 1000);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+function fmtDur(s) {
+  if (s == null || isNaN(s)) return '–';
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return h ? `${h}h ${pad(m)}m` : m ? `${m}m ${pad(sec)}s` : `${sec}s`;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function setConnected(on) {
+  $('connDot').classList.toggle('on', on);
+  $('btnConnect').textContent = on ? 'Disconnect' : 'Connect';
+  ['btnSync', 'btnDiscover', 'btnDownload', 'btnClear'].forEach(id => $(id).disabled = !on);
+  if (!on) {
+    $('statusKv').innerHTML = '<div>State</div><div>Not connected</div>';
+    $('targetInfo').textContent = 'Not connected';
+  }
+}
+
+// ---------- BLE transport ----------
+async function connect() {
+  if (!navigator.bluetooth) { toast('Web Bluetooth not available. Open this page in the Bluefy browser.', 5000); return; }
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'WedgeScan' }, { services: [NUS_SERVICE] }],
+      optionalServices: [NUS_SERVICE]
+    });
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(NUS_SERVICE);
+    rxChar = await svc.getCharacteristic(NUS_RX);
+    const tx = await svc.getCharacteristic(NUS_TX);
+    tx.addEventListener('characteristicvaluechanged', onNotify);
+    await tx.startNotifications();
+    setConnected(true);
+    toast('Connected to ' + (device.name || 'device'));
+    await refreshStatus();
+    await autoSyncClock();
+    statusTimer = setInterval(() => { if (!pending && !queue.length) refreshStatus().catch(() => {}); }, 5000);
+  } catch (e) {
+    if (e.name !== 'NotFoundError') toast('Connect failed: ' + e.message, 4000);
+  }
+}
+function disconnect() { if (device && device.gatt.connected) device.gatt.disconnect(); }
+function onDisconnected() {
+  clearInterval(statusTimer); statusTimer = null;
+  rxChar = null; rxBuf = '';
+  if (pending) { clearTimeout(pending.timer); pending.reject(new Error('Disconnected')); pending = null; }
+  queue.splice(0).forEach(q => q.reject(new Error('Disconnected')));
+  setConnected(false);
+  toast('Disconnected');
+}
+function onNotify(ev) {
+  rxBuf += new TextDecoder().decode(ev.target.value);
+  let i;
+  while ((i = rxBuf.indexOf('\n')) >= 0) {
+    const line = rxBuf.slice(0, i).trim();
+    rxBuf = rxBuf.slice(i + 1);
+    if (line) onLine(line);
+  }
+}
+function onLine(line) {
+  if (!pending) { console.log('unsolicited:', line); return; }
+  pending.lastActivity = Date.now();
+  const p = pending;
+  let done = false;
+  try { done = p.collect(line); }
+  catch (e) { pending = null; clearTimeout(p.timer); p.reject(e); pump(); return; }
+  if (done) { pending = null; clearTimeout(p.timer); p.resolve(p.result); pump(); }
+}
+async function writeLine(text) {
+  const data = new TextEncoder().encode(text + '\n');
+  for (let i = 0; i < data.length; i += 20) {
+    const chunk = data.slice(i, i + 20);
+    if (rxChar.writeValueWithResponse) await rxChar.writeValueWithResponse(chunk);
+    else await rxChar.writeValue(chunk);
+  }
+}
+// Send a command; collect(line, req) returns true when the response is complete.
+// The timeout is an inactivity timeout: it restarts on every received line.
+function request(cmd, collect, timeoutMs = 5000) {
+  return new Promise((resolve, reject) => {
+    queue.push({ cmd, collect, timeoutMs, resolve, reject });
+    pump();
+  });
+}
+function pump() {
+  if (pending || !queue.length || !rxChar) return;
+  const q = queue.shift();
+  pending = { ...q, result: null, lastActivity: Date.now() };
+  const p = pending;
+  const check = () => {
+    if (pending !== p) return;
+    if (Date.now() - p.lastActivity >= p.timeoutMs) { pending = null; p.reject(new Error('Timeout: ' + q.cmd)); pump(); }
+    else p.timer = setTimeout(check, 250);
+  };
+  p.timer = setTimeout(check, 250);
+  p.collect = (line) => q.collect(line, p);
+  writeLine(q.cmd).catch(e => { if (pending === p) { pending = null; clearTimeout(p.timer); p.reject(e); pump(); } });
+}
+const expectLine = prefix => (line, p) => {
+  if (line.startsWith('ERR')) throw new Error(line);
+  if (line.startsWith(prefix)) { p.result = line; return true; }
+  return false;
+};
+
+// ---------- Commands ----------
+function parseStatus(line) {
+  const s = {};
+  const tgtIdx = line.indexOf(' target=');
+  const head = tgtIdx >= 0 ? line.slice(3, tgtIdx) : line.slice(3);
+  head.trim().split(/\s+/).forEach(kv => { const [k, v] = kv.split('='); s[k] = Number(v); });
+  if (tgtIdx >= 0) {
+    const t = line.slice(tgtIdx + 8);
+    const c = t.indexOf(',');
+    s.targetMac = c >= 0 ? t.slice(0, c) : t;
+    s.targetName = c >= 0 ? t.slice(c + 1) : '';
+  }
+  return s;
+}
+async function refreshStatus() {
+  const line = await request('STATUS?', expectLine('ST '));
+  const s = lastStatus = parseStatus(line);
+  const battPct = Math.max(0, Math.min(100, Math.round((s.batt - 3300) / 9)));
+  const drift = s.valid ? s.time - Math.round(Date.now() / 1000) : null;
+  $('statusKv').innerHTML = `
+    <div>Power</div><div>${s.usb ? '<span class="ok">USB (journey)</span>' : 'Battery'}</div>
+    <div>Battery</div><div>${(s.batt / 1000).toFixed(2)} V (~${battPct}%)</div>
+    <div>Wedge</div><div>${s.present ? `<span class="ok">Present</span> (${s.rssi} dBm)` : '<span class="muted">Not detected</span>'}</div>
+    <div>Device clock</div><div>${s.valid ? fmtDate(s.time) + (Math.abs(drift) > 2 ? ` <span class="warn">(${drift > 0 ? '+' : ''}${drift}s)</span>` : '') : '<span class="bad">Not set</span>'}</div>
+    <div>Uptime</div><div>${fmtDur(s.uptime)}</div>
+    <div>Trip count</div><div>${s.trip}</div>
+    <div>Log records</div><div>${s.recs}</div>`;
+  $('targetInfo').innerHTML = s.targetMac
+    ? `<b>${esc(s.targetName || '(no name)')}</b><br><span class="mono">${esc(s.targetMac)}</span>`
+    : '<span class="warn">No device selected. Scan below and pick the Wedge.</span>';
+  return s;
+}
+async function syncClock() {
+  await request('TIME ' + Math.round(Date.now() / 1000), expectLine('OK TIME'));
+  toast('Clock synced');
+  await refreshStatus();
+}
+async function autoSyncClock() {
+  if (!lastStatus) return;
+  const drift = Math.abs(lastStatus.time - Date.now() / 1000);
+  if (!lastStatus.valid || drift > 5) await syncClock();
+}
+
+async function discover() {
+  const secs = 10;
+  $('btnDiscover').disabled = true;
+  $('devList').innerHTML = '';
+  const prog = $('discProg'); prog.style.display = 'block'; prog.value = 0;
+  const t0 = Date.now();
+  const tick = setInterval(() => prog.value = Math.min(100, (Date.now() - t0) / (secs * 10)), 200);
+  const devs = [];
+  try {
+    await request('DISCOVER ' + secs, (line, p) => {
+      if (line.startsWith('ERR')) throw new Error(line);
+      if (line.startsWith('DEV ')) {
+        const m = line.match(/^DEV (\S+) (-?\d+) ?(.*)$/);
+        if (m) devs.push({ mac: m[1], rssi: +m[2], name: m[3] });
+      }
+      return line === 'DISCOVER END';
+    }, (secs + 8) * 1000);
+  } catch (e) { toast(e.message, 4000); }
+  clearInterval(tick); prog.style.display = 'none';
+  $('btnDiscover').disabled = false;
+  devs.sort((a, b) => (b.name ? 1 : 0) - (a.name ? 1 : 0) || b.rssi - a.rssi);
+  const cur = lastStatus && lastStatus.targetMac;
+  $('devList').innerHTML = devs.length ? devs.map((d, i) => `
+    <li data-i="${i}" class="${d.mac === cur ? 'sel' : ''}">
+      <div><b>${esc(d.name || '(no name)')}</b><br><span class="mono muted">${esc(d.mac)}</span></div>
+      <div class="muted">${d.rssi} dBm</div>
+    </li>`).join('') : '<li class="muted">No devices found</li>';
+  $('devList').querySelectorAll('li[data-i]').forEach(li => li.onclick = async () => {
+    const d = devs[+li.dataset.i];
+    if (!confirm(`Monitor "${d.name || '(no name)'}" (${d.mac})?`)) return;
+    const name = (d.name || '').replace(/[^\x20-\x7e]/g, '').slice(0, 24);
+    try {
+      await request(`TARGET ${d.mac} ${name}`.trim(), expectLine('OK TARGET'));
+      toast('Now monitoring ' + (d.name || d.mac));
+      await refreshStatus();
+      $('devList').querySelectorAll('li').forEach(x => x.classList.toggle('sel', x === li));
+    } catch (e) { toast(e.message, 4000); }
+  });
+}
+
+async function downloadLog() {
+  $('btnDownload').disabled = true;
+  const prog = $('logProg'); prog.style.display = 'block'; prog.value = 0;
+  const recs = []; let total = 0;
+  try {
+    await request('LOG?', (line) => {
+      if (line.startsWith('LOG BEGIN')) { total = +line.split(' ')[2] || 0; return false; }
+      if (line.startsWith('R,')) {
+        const [, trip, ev, time, aux, flags, rssi] = line.split(',').map(Number);
+        recs.push({ trip, ev, time, aux, flags, rssi });
+        if (total) prog.value = recs.length * 100 / total;
+        return false;
+      }
+      return line === 'LOG END';
+    }, 8000);
+    records = recs;
+    localStorage.setItem('wss.records', JSON.stringify(records));
+    localStorage.setItem('wss.downloaded', String(Date.now()));
+    toast(`Downloaded ${recs.length} records`);
+    render();
+  } catch (e) { toast('Download failed: ' + e.message, 4000); }
+  prog.style.display = 'none';
+  $('btnDownload').disabled = false;
+}
+
+async function clearLog() {
+  if (!confirm('Erase all log records on the device? Download/share the CSV first if you need it.')) return;
+  try {
+    await request('CLEAR', expectLine('OK CLEAR'));
+    toast('Device log cleared');
+    await refreshStatus();
+  } catch (e) { toast(e.message, 4000); }
+}
+
+// ---------- Analysis ----------
+// Records before the first clock sync in a boot carry uptime seconds. If a
+// TIME_SYNC later in the same boot gives (epoch, uptime), estimate their epoch.
+function resolveTimes(recs) {
+  const out = recs.map(r => ({ ...r, valid: !!(r.flags & 1), usb: !!(r.flags & 2), name: EVENTS[r.ev] || ('EV' + r.ev) }));
+  let segStart = 0;
+  for (let i = 0; i <= out.length; i++) {
+    if (i === out.length || (out[i].ev === 1 && i > segStart)) {
+      const seg = out.slice(segStart, i);
+      const sync = seg.find(r => r.ev === 6);
+      const offset = sync ? sync.time - sync.aux : null;
+      seg.forEach(r => {
+        if (r.valid) { r.t = r.time; r.t2 = r.aux; r.timeStatus = 'valid'; }
+        else if (offset != null) { r.t = r.time + offset; r.t2 = r.aux + offset; r.timeStatus = 'estimated'; }
+        else { r.t = null; r.t2 = null; r.timeStatus = 'uptime'; }
+      });
+      segStart = i;
+    }
+  }
+  return out;
+}
+function displayTime(r, which = 't') {
+  const v = r[which];
+  if (v != null) return fmtDate(v) + (r.timeStatus === 'estimated' ? '*' : '');
+  return 'boot+' + fmtDur(which === 't' ? r.time : r.aux);
+}
+
+function analyse(evs) {
+  const trips = [], offEvents = [];
+  let trip = null, phase = 'idle', present = false, off = null;
+  const closeTrip = () => { if (trip) trips.push(trip); trip = null; phase = 'idle'; };
+  for (const r of evs) {
+    const t = r.t;
+    switch (r.ev) {
+      case 1: // BOOT
+        if (trip) trip.notes.push('device rebooted');
+        closeTrip(); present = false;
+        if (off) { off.end = null; offEvents.push(off); off = null; }
+        break;
+      case 2: // USB_ON
+        closeTrip();
+        if (off) { off.end = t; off.note = 'ran into next trip'; offEvents.push(off); off = null; }
+        trip = { no: r.trip, start: t, startRec: r, end: null, firstDetect: null, presentAtStart: present,
+                 gaps: [], openGap: null, tail: null, notes: [] };
+        phase = 'trip';
+        break;
+      case 3: // USB_OFF
+        if (!trip) break;
+        trip.end = t;
+        if (trip.openGap) { trip.openGap.end = t; trip.gaps.push(trip.openGap); trip.openGap = null; }
+        if (present) phase = 'tail';
+        else { trip.notes.push('no signal at USB off'); closeTrip(); }
+        break;
+      case 4: // BLE_DETECTED
+        present = true;
+        if (phase === 'trip') {
+          if (trip.firstDetect == null && !trip.presentAtStart) trip.firstDetect = t;
+          if (trip.openGap) { trip.openGap.end = t; trip.gaps.push(trip.openGap); trip.openGap = null; }
+        } else if (phase === 'idle') {
+          off = { start: t, rec: r, end: null, rssi: r.rssi };
+        }
+        break;
+      case 5: // BLE_LOST
+        present = false;
+        if (phase === 'trip') trip.openGap = { start: t, confirm: r.t2 };
+        else if (phase === 'tail') { trip.tail = (t != null && trip.end != null) ? t - trip.end : null; trip.tailEnd = t; closeTrip(); }
+        else if (off) { off.end = t; offEvents.push(off); off = null; }
+        break;
+    }
+  }
+  if (trip) { trip.notes.push('in progress'); trips.push(trip); }
+  if (off) { off.note = 'still present'; offEvents.push(off); }
+  return { trips, offEvents };
+}
+
+function render() {
+  const evs = resolveTimes(records);
+  const when = localStorage.getItem('wss.downloaded');
+  $('logInfo').textContent = records.length
+    ? `${records.length} records${when ? ', downloaded ' + new Date(+when).toLocaleString() : ''}. * = time estimated from a later clock sync.`
+    : 'No log downloaded.';
+  $('btnShare').disabled = !records.length;
+
+  $('logTable').innerHTML = '<tr><th>Time</th><th>Trip</th><th>Event</th><th>Pwr</th><th>Info</th></tr>' +
+    evs.slice().reverse().map(r => {
+      let info = '';
+      if (r.ev === 4) info = r.rssi + ' dBm';
+      else if (r.ev === 5) info = 'confirmed ' + displayTime(r, 't2').slice(11);
+      else if (r.ev === 2 || r.ev === 3) info = (r.aux / 1000).toFixed(2) + ' V';
+      const cls = r.ev === 4 ? 'ok' : r.ev === 5 ? 'warn' : '';
+      return `<tr><td class="mono">${displayTime(r)}</td><td>${r.trip}</td><td class="${cls}">${r.name}</td><td>${r.usb ? 'USB' : 'BATT'}</td><td>${info}</td></tr>`;
+    }).join('');
+
+  const { trips, offEvents } = analyse(evs);
+  $('tripTable').innerHTML = '<tr><th>#</th><th>Start</th><th>Length</th><th>1st signal</th><th>Gaps</th><th>Tail</th></tr>' +
+    (trips.length ? trips.slice().reverse().map(tr => {
+      const len = tr.start != null && tr.end != null ? tr.end - tr.start : null;
+      const first = tr.presentAtStart ? '<span class="muted">before USB</span>'
+        : tr.firstDetect != null ? '+' + fmtDur(tr.firstDetect - tr.start) : '<span class="bad">none</span>';
+      const gapTotal = tr.gaps.reduce((a, g) => a + ((g.end ?? g.start) - g.start), 0);
+      const gaps = tr.gaps.length ? `<span class="warn">${tr.gaps.length} (${fmtDur(gapTotal)})</span>` : '<span class="ok">0</span>';
+      let tail = '–';
+      if (tr.tail != null) {
+        const okTail = Math.abs(tr.tail - EXPECTED_TAIL_S) <= TAIL_TOLERANCE_S;
+        tail = `<span class="${okTail ? 'ok' : 'bad'}">${fmtDur(tr.tail)}</span>`;
+      }
+      const notes = tr.notes.length ? `<br><span class="muted">${tr.notes.join(', ')}</span>` : '';
+      const gapList = tr.gaps.length ? '<br><span class="muted">' + tr.gaps.map(g =>
+        `${g.start != null ? fmtDate(g.start).slice(11) : '?'} for ${fmtDur((g.end ?? g.start) - g.start)}`).join('<br>') + '</span>' : '';
+      return `<tr><td>${tr.no}</td><td class="mono">${tr.start != null ? fmtDate(tr.start) : displayTime(tr.startRec)}${notes}</td>
+        <td>${fmtDur(len)}</td><td>${first}</td><td>${gaps}${gapList}</td><td>${tail}</td></tr>`;
+    }).join('') : '<tr><td colspan="6" class="muted">No trips</td></tr>');
+
+  $('offTable').innerHTML = '<tr><th>Detected</th><th>Duration</th><th>RSSI</th></tr>' +
+    (offEvents.length ? offEvents.slice().reverse().map(o =>
+      `<tr><td class="mono">${o.start != null ? fmtDate(o.start) : displayTime(o.rec)}</td>
+       <td class="bad">${o.end != null && o.start != null ? fmtDur(o.end - o.start) : (o.note || '?')}</td><td>${o.rssi} dBm</td></tr>`).join('')
+      : '<tr><td colspan="3" class="muted ok">None recorded</td></tr>');
+}
+
+// ---------- CSV / share ----------
+function buildCsv() {
+  const evs = resolveTimes(records);
+  const lines = ['trip,event,datetime_local,epoch_utc,confirm_datetime_local,power,rssi_dbm,batt_mv,time_status'];
+  for (const r of evs) {
+    const dt = r.t != null ? fmtDate(r.t) : 'boot+' + r.time + 's';
+    const confirm = r.ev === 5 ? (r.t2 != null ? fmtDate(r.t2) : 'boot+' + r.aux + 's') : '';
+    const batt = (r.ev === 2 || r.ev === 3) ? r.aux : '';
+    lines.push([r.trip, r.name, dt, r.t ?? '', confirm, r.usb ? 'USB' : 'BATT', r.ev === 4 ? r.rssi : '', batt, r.timeStatus].join(','));
+  }
+  return lines.join('\n') + '\n';
+}
+async function shareCsv() {
+  const csv = buildCsv();
+  const d = new Date();
+  const fname = `wedge_log_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.csv`;
+  try {
+    const file = new File([csv], fname, { type: 'text/csv' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: fname });
+      return;
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    console.warn('share failed', e);
+  }
+  // Fallback 1: download link
+  try {
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) { console.warn('download failed', e); }
+  // Fallback 2: clipboard + text box
+  $('csvText').value = csv;
+  $('csvFallback').style.display = 'block';
+  try { await navigator.clipboard.writeText(csv); toast('CSV copied to clipboard'); } catch { }
+}
+
+// ---------- Wire up ----------
+$('btnConnect').onclick = () => (device && device.gatt.connected) ? disconnect() : connect();
+$('btnSync').onclick = () => syncClock().catch(e => toast(e.message, 4000));
+$('btnDiscover').onclick = discover;
+$('btnDownload').onclick = downloadLog;
+$('btnClear').onclick = clearLog;
+$('btnShare').onclick = shareCsv;
+setConnected(false);
+render();
+</script>
+</body>
+</html>
