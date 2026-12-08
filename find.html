@@ -142,6 +142,8 @@ const queue = [];
 let statusTimer = null;
 let records = JSON.parse(localStorage.getItem('wss.records') || '[]');
 let lastStatus = null;
+let deviceRecs = null;          // record count reported by the device
+let downloading = false, lastAutoDownload = 0;
 
 // ---------- UI helpers ----------
 function toast(msg, ms = 2500) {
@@ -194,6 +196,7 @@ async function connect() {
     toast('Connected to ' + (device.name || 'device'));
     await refreshStatus();
     await autoSyncClock();
+    await downloadLog();
     statusTimer = setInterval(() => { if (!pending && !queue.length) refreshStatus().catch(() => {}); }, 5000);
   } catch (e) {
     if (e.name !== 'NotFoundError') toast('Connect failed: ' + e.message, 4000);
@@ -287,8 +290,20 @@ async function refreshStatus() {
     <div>Wedge</div><div>${s.present ? `<span class="ok">Present</span> (${s.rssi} dBm)` : '<span class="muted">Not detected</span>'}</div>
     <div>Device clock</div><div>${s.valid ? fmtDate(s.time) + (Math.abs(drift) > 2 ? ` <span class="warn">(${drift > 0 ? '+' : ''}${drift}s)</span>` : '') : '<span class="bad">Not set</span>'}</div>
     <div>Uptime</div><div>${fmtDur(s.uptime)}</div>
+    <div>Last packet</div><div>${s.ago == null ? '–' : s.ago < 0 ? '<span class="muted">never</span>'
+      : `${fmtDur(s.ago)} ago`} <span class="muted">(${(s.pkts ?? 0).toLocaleString()} packets)</span></div>
+    <div>Scanner</div><div>${s.scan ? 'running' : 'idle'} <span class="muted">· ${(s.rpts ?? 0).toLocaleString()} reports · ${s.srst ?? 0} restarts</span></div>
     <div>Trip count</div><div>${s.trip}</div>
-    <div>Log records</div><div>${s.recs}</div>`;
+    <div>Log records</div><div>${s.recs}</div>
+    ${s.ferr ? `<div>Flash</div><div class="bad">${s.ferr} write errors. Use "Clear device log" to reformat.</div>` : ''}`;
+  // Keep the Trips/Log tabs current: fetch the log whenever the device has
+  // a different number of records from what we last downloaded.
+  deviceRecs = s.recs;
+  renderLogInfo();
+  if (s.recs !== records.length && !downloading && Date.now() - lastAutoDownload > 10000) {
+    lastAutoDownload = Date.now();
+    setTimeout(() => downloadLog(), 0);
+  }
   $('targetInfo').innerHTML = s.targetMac
     ? `<b>${esc(s.targetName || '(no name)')}</b><br><span class="mono">${esc(s.targetMac)}</span>`
     : '<span class="warn">No device selected. Scan below and pick the Wedge.</span>';
@@ -346,6 +361,8 @@ async function discover() {
 }
 
 async function downloadLog() {
+  if (downloading) return;
+  downloading = true;
   $('btnDownload').disabled = true;
   const prog = $('logProg'); prog.style.display = 'block'; prog.value = 0;
   const recs = []; let total = 0;
@@ -367,7 +384,8 @@ async function downloadLog() {
     render();
   } catch (e) { toast('Download failed: ' + e.message, 4000); }
   prog.style.display = 'none';
-  $('btnDownload').disabled = false;
+  downloading = false;
+  $('btnDownload').disabled = !(device && device.gatt.connected);
 }
 
 async function clearLog() {
@@ -454,12 +472,19 @@ function analyse(evs) {
   return { trips, offEvents };
 }
 
+function renderLogInfo() {
+  const when = localStorage.getItem('wss.downloaded');
+  let txt = when
+    ? `${records.length} records downloaded ${new Date(+when).toLocaleString()}.`
+    : 'No log downloaded yet.';
+  if (deviceRecs != null) txt += ` The device currently holds ${deviceRecs} records.`;
+  if (records.length) txt += ' * = time estimated from a later clock sync.';
+  $('logInfo').textContent = txt;
+}
+
 function render() {
   const evs = resolveTimes(records);
-  const when = localStorage.getItem('wss.downloaded');
-  $('logInfo').textContent = records.length
-    ? `${records.length} records${when ? ', downloaded ' + new Date(+when).toLocaleString() : ''}. * = time estimated from a later clock sync.`
-    : 'No log downloaded.';
+  renderLogInfo();
   $('btnShare').disabled = !records.length;
 
   $('logTable').innerHTML = '<tr><th>Time</th><th>Trip</th><th>Event</th><th>Pwr</th><th>Info</th></tr>' +
