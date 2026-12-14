@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPS Speed</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 24px; max-width: 480px; margin-inline: auto; }
+  h1 { font-size: 1.1rem; margin: 0 0 16px; }
+  button { font-size: 1rem; padding: 12px 20px; border-radius: 10px; border: 0; background: #0a84ff; color: #fff; width: 100%; }
+  button.stop { background: #8e8e93; }
+  .grid { display: grid; gap: 12px; margin-top: 20px; }
+  .card { border: 1px solid #8884; border-radius: 12px; padding: 12px 16px; }
+  .label { font-size: .75rem; opacity: .65; text-transform: uppercase; letter-spacing: .05em; }
+  .value { font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+  .small { font-size: 1rem; }
+  #status { margin-top: 16px; font-size: .85rem; opacity: .75; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<h1>GPS location &amp; speed</h1>
+<button id="btn">Start</button>
+
+<div class="grid">
+  <div class="card"><div class="label">Latitude</div><div class="value" id="lat">–</div></div>
+  <div class="card"><div class="label">Longitude</div><div class="value" id="lon">–</div></div>
+  <div class="card"><div class="label">Speed (mph)</div><div class="value" id="mph">–</div></div>
+  <div class="card"><div class="label">Speed (km/h)</div><div class="value" id="kmh">–</div></div>
+  <div class="card"><div class="label">Accuracy</div><div class="value small" id="acc">–</div></div>
+</div>
+<div id="status"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let watchId = null;
+
+function setStatus(msg) { $("status").textContent = msg; }
+
+function onPos(p) {
+  const c = p.coords;
+  $("lat").textContent = c.latitude.toFixed(6);
+  $("lon").textContent = c.longitude.toFixed(6);
+  $("acc").textContent = c.accuracy != null ? "±" + Math.round(c.accuracy) + " m" : "–";
+  if (c.speed != null && !isNaN(c.speed)) {          // speed is in m/s
+    $("mph").textContent = (c.speed * 2.236936).toFixed(1);
+    $("kmh").textContent = (c.speed * 3.6).toFixed(1);
+  } else {
+    $("mph").textContent = $("kmh").textContent = "n/a";
+  }
+  setStatus("Updated " + new Date(p.timestamp).toLocaleTimeString());
+}
+
+function onErr(e) {
+  const msgs = { 1: "Permission denied – allow location for this site/app.",
+                 2: "Position unavailable.", 3: "Timed out waiting for a fix." };
+  setStatus(msgs[e.code] || e.message);
+}
+
+$("btn").addEventListener("click", () => {
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    $("btn").textContent = "Start";
+    $("btn").classList.remove("stop");
+    setStatus("Stopped.");
+    return;
+  }
+  if (!("geolocation" in navigator)) { setStatus("Geolocation not supported."); return; }
+  setStatus("Waiting for GPS fix…");
+  watchId = navigator.geolocation.watchPosition(onPos, onErr,
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  $("btn").textContent = "Stop";
+  $("btn").classList.add("stop");
+});
+</script>
+</body>
+</html>
