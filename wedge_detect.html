@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Beacon Wake Logger</title>
+<style>
+  :root{--bg:#f4f5f7;--card:#fff;--fg:#15181d;--mut:#5d6673;--line:#d9dde3;--pri:#0a62d0;--ok:#157a3d;--bad:#b3261e;--warn:#8a5a00}
+  @media (prefers-color-scheme:dark){:root{--bg:#101215;--card:#1a1d22;--fg:#eef0f3;--mut:#9aa3af;--line:#30353d;--pri:#4c9bff;--ok:#4cc979;--bad:#ff7a70;--warn:#e6b450}}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--fg);padding-bottom:env(safe-area-inset-bottom)}
+  nav{position:sticky;top:0;display:flex;background:var(--card);border-bottom:1px solid var(--line);z-index:2}
+  nav button{flex:1;border:0;border-radius:0;background:none;color:var(--mut);padding:14px;border-bottom:3px solid transparent}
+  nav button.on{color:var(--pri);border-bottom-color:var(--pri)}
+  main{padding:12px;max-width:640px;margin:auto}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+  h2{font-size:15px;margin:0 0 8px}
+  button{font:inherit;font-weight:600;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--pri);padding:10px 14px}
+  button:disabled{opacity:.4}
+  .big{width:100%;padding:18px;font-size:20px;color:#fff;border:0;margin-top:8px}
+  #startBtn{background:#157a3d}#endBtn{background:#b3261e}
+  textarea{width:100%;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
+  .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
+  .row:first-child{border-top:0}
+  .row>div:first-child{min-width:0;overflow-wrap:anywhere}
+  .sub{font-size:13px;color:var(--mut)}
+  .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+  .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  pre{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;background:var(--bg);padding:8px;border-radius:8px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<nav>
+  <button id="tabTest" class="on">Test</button>
+  <button id="tabCfg">Devices</button>
+</nav>
+<main>
+<section id="test">
+  <div class="card">
+    <div id="gps" class="sub">GPS: waiting…</div>
+    <div id="bleStatus" class="sub">BLE: idle</div>
+  </div>
+  <div class="card">
+    <h2><label for="desc">Test description</label></h2>
+    <textarea id="desc" rows="2" maxlength="200" placeholder="e.g. Run 3, north gate, 8 tags on trailer"></textarea>
+    <button id="startBtn" class="big">Start Test</button>
+    <button id="endBtn" class="big" hidden>End Test</button>
+    <div id="msg" class="sub" role="status" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <h2 id="progress">Devices</h2>
+    <div id="live"></div>
+  </div>
+  <div class="card">
+    <h2>Saved results</h2>
+    <div id="results"></div>
+    <div class="btns">
+      <button id="shareAll">Export all (CSV)</button>
+      <button id="clearAll" class="bad">Delete all</button>
+    </div>
+    <textarea id="csvBox" rows="8" readonly hidden></textarea>
+  </div>
+</section>
+
+<section id="cfg" hidden>
+  <div class="card">
+    <h2 id="count">Device list</h2>
+    <div id="list"></div>
+    <button id="addBtn" class="big" style="background:#0a62d0">Scan and add device</button>
+    <div class="sub" style="margin-top:8px">A device only shows in the scan while it is beaconing, so move it to wake it before adding.</div>
+    <div id="cfgMsg" class="sub" role="status"></div>
+  </div>
+  <div class="card">
+    <h2>Scan check</h2>
+    <div class="sub">Listens for 30 s and shows what this browser actually receives. Run it once with devices awake before relying on a test.</div>
+    <div class="btns"><button id="diagBtn">Run 30 s check</button></div>
+    <pre id="diag"></pre>
+  </div>
+</section>
+</main>
+
+<script>
+(() => {
+'use strict';
+const MAX = 8;
+const K_DEV = 'bwl.devices', K_RES = 'bwl.results', K_RUN = 'bwl.running';
+const $ = id => document.getElementById(id);
+const bt = navigator.bluetooth;
+
+// ---------- storage ----------
+function load(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
+function save(k, v){
+  try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+  catch { $('msg').textContent = 'STORAGE FAILED – export your results now.'; return false; }
+}
+let devices = load(K_DEV, []);
+let results = load(K_RES, []);
+const handles = new Map();   // device id -> BluetoothDevice (live permission objects)
+
+let run = null;              // active test
+let scan = null;             // active BLE session
+let fixes = [];              // recent GPS fixes
+let diagOn = false;
+
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const btn = (text, fn, cls) => { const b = el('button', text, cls); b.onclick = fn; return b; };
+
+// ---------- GPS ----------
+function metres(a, b){
+  const R = 6371000, r = Math.PI/180;
+  const x = (b.lon-a.lon)*r*Math.cos((a.lat+b.lat)*r/2), y = (b.lat-a.lat)*r;
+  return Math.hypot(x, y)*R;
+}
+function onFix(p){
+  const now = Date.now(), c = p.coords;
+  const t = Math.abs(now - p.timestamp) < 60000 ? p.timestamp : now;
+  const f = {t, lat:c.latitude, lon:c.longitude, acc:c.accuracy,
+             speed: (c.speed != null && c.speed >= 0) ? c.speed : null, src:'gps'};
+  const prev = fixes[fixes.length-1];
+  if (prev && t <= prev.t) return;
+  if (f.speed == null && prev && t - prev.t < 5000) { f.speed = metres(prev, f)/((t-prev.t)/1000); f.src = 'calculated'; }
+  fixes.push(f);
+  if (fixes.length > 120) fixes.shift();
+  $('gps').textContent = `GPS: ±${Math.round(f.acc)} m` + (f.speed != null ? `, ${(f.speed*3.6).toFixed(1)} km/h` : '');
+  $('gps').className = 'sub ' + (f.acc <= 15 ? 'ok' : 'warn');
+  if (run) run.hits.forEach(h => { if (h.pending && t >= h.t) locate(h, true); });
+  maybeFinish();
+}
+function startGps(){
+  if (!navigator.geolocation) { $('gps').textContent = 'GPS: not available'; return; }
+  navigator.geolocation.watchPosition(onFix,
+    e => { $('gps').textContent = 'GPS error: ' + e.message; $('gps').className = 'sub bad'; },
+    {enableHighAccuracy:true, maximumAge:0, timeout:20000});
+}
+// Position at the detection instant: interpolate between the fixes either side.
+function locate(h, final){
+  let a = null, b = null;
+  for (const f of fixes) { if (f.t <= h.t) a = f; else { b = f; break; } }
+  if (a && b && b.t - a.t <= 5000) {
+    const k = (h.t - a.t)/(b.t - a.t), mix = (x, y) => x + (y-x)*k;
+    h.pos = {lat:mix(a.lat,b.lat), lon:mix(a.lon,b.lon), acc:Math.max(a.acc,b.acc),
+      speed: a.speed != null && b.speed != null ? mix(a.speed,b.speed) : (b.speed ?? a.speed),
+      method:'interpolated', age:Math.min(h.t-a.t, b.t-h.t), src:b.src};
+  } else {
+    const f = (a && b) ? (h.t-a.t < b.t-h.t ? a : b) : (a || b);
+    h.pos = f ? {lat:f.lat, lon:f.lon, acc:f.acc, speed:f.speed, method:'nearest fix', age:Math.abs(h.t-f.t), src:f.src} : null;
+  }
+  if (final) h.pending = false;
+  persistRun(); renderLive();
+}
+
+// ---------- BLE ----------
+function match(ev){
+  const id = ev.device && ev.device.id, name = ev.name || (ev.device && ev.device.name);
+  return devices.find(d => d.id === id) || devices.find(d => name && d.name === name);
+}
+function onAdvert(ev){
+  const t = Date.now();
+  if (diagOn) diagLog(`${ev.name || ev.device?.name || '(no name)'}  rssi ${ev.rssi ?? '?'}`);
+  if (!run || run.ending) return;
+  const d = match(ev);
+  if (!d || run.hits.has(d.id)) return;
+  const h = {id:d.id, t, rssi: ev.rssi ?? null, pending:true, pos:null};
+  run.hits.set(d.id, h);
+  locate(h, false);
+  setTimeout(() => { if (h.pending) { locate(h, true); maybeFinish(); } }, 3000);
+  if (navigator.vibrate) navigator.vibrate(100);
+}
+async function restoreHandles(){
+  if (!bt || !bt.getDevices) return;
+  try {
+    for (const dev of await bt.getDevices()) {
+      const d = devices.find(x => x.id === dev.id) || devices.find(x => x.name === dev.name);
+      if (d) handles.set(d.id, dev);
+    }
+  } catch {}
+  renderAll();
+}
+// Must be called straight from a tap (iOS needs a user gesture).
+async function startScan(){
+  const s = {stops:[], mode:'', watched:new Set()};
+  const listen = (target) => {
+    if (!target || !target.addEventListener) return;
+    target.addEventListener('advertisementreceived', onAdvert);
+    s.stops.push(() => target.removeEventListener('advertisementreceived', onAdvert));
+  };
+  if (!bt) throw new Error('No Web Bluetooth here. Open this page in Bluefy over https.');
+  listen(bt);
+  const errors = [];
+  if (bt.requestLEScan) {
+    try {
+      const le = await bt.requestLEScan({acceptAllAdvertisements:true, keepRepeatedDevices:true});
+      s.stops.push(() => le && le.stop && le.stop());
+      s.mode = 'continuous scan';
+      return s;
+    } catch (e) { errors.push('requestLEScan: ' + e.message); }
+  }
+  const jobs = [];
+  for (const [id, dev] of handles) {
+    if (!dev.watchAdvertisements || !devices.some(d => d.id === id)) continue;
+    listen(dev);
+    const ac = new AbortController();
+    s.stops.push(() => ac.abort());
+    jobs.push(Promise.resolve().then(() => dev.watchAdvertisements({signal:ac.signal}))
+      .then(() => s.watched.add(id)).catch(e => errors.push(dev.name + ': ' + e.message)));
+  }
+  // Bluefy also documents a watchAdvertisements() on navigator.bluetooth itself.
+  if (!jobs.length && bt.watchAdvertisements) {
+    const ac = new AbortController();
+    try {
+      await bt.watchAdvertisements({signal:ac.signal, acceptAllAdvertisements:true, keepRepeatedDevices:true});
+      s.stops.push(() => ac.abort());
+      s.mode = 'browser-wide watch';
+      return s;
+    } catch (e) { errors.push('watchAdvertisements: ' + e.message); }
+  }
+  await Promise.all(jobs);
+  if (!s.watched.size) {
+    stopScan(s);
+    throw new Error('Cannot listen for adverts. ' + (errors.join('; ') ||
+      'No devices are linked: check "Enable BLE Advertisements" in Bluefy settings, then tap Re-link on the Devices tab.'));
+  }
+  s.mode = `watching ${s.watched.size} linked device(s)`;
+  return s;
+}
+function stopScan(s){ if (s) s.stops.forEach(f => { try { f(); } catch {} }); }
+
+let lock = null;
+function keepAwake(on){
+  try { bt && bt.setScreenDimEnabled && bt.setScreenDimEnabled(on); } catch {}
+  try {
+    if (on && navigator.wakeLock) navigator.wakeLock.request('screen').then(l => lock = l).catch(() => {});
+    else if (!on && lock) { lock.release(); lock = null; }
+  } catch {}
+}
+
+// ---------- test run ----------
+async function startTest(){
+  if (run || diagOn) return;
+  if (!devices.length) { $('msg').textContent = 'Add devices on the Devices tab first.'; return; }
+  run = {started:Date.now(), desc:$('desc').value.trim(), devices:devices.map(d => ({...d})), hits:new Map(), ending:false, lost:false};
+  setRunning(true);
+  $('msg').textContent = 'Starting scan…';
+  keepAwake(true);
+  const mine = run;
+  try {
+    const s = await startScan();
+    if (run !== mine) { stopScan(s); return; }
+    scan = s;
+    $('bleStatus').textContent = 'BLE: ' + s.mode;
+    const unlinked = s.watched.size ? devices.filter(d => !s.watched.has(d.id)).map(d => d.name) : [];
+    $('msg').textContent = unlinked.length ? 'WARNING – cannot detect: ' + unlinked.join(', ') : 'Scanning. Keep this page on screen.';
+    persistRun(); renderLive();
+  } catch (e) {
+    if (run !== mine) return;
+    run = null; setRunning(false); keepAwake(false);
+    $('msg').textContent = e.message;
+  }
+}
+function setRunning(on){
+  $('startBtn').hidden = on; $('endBtn').hidden = !on;
+  $('desc').disabled = on; $('addBtn').disabled = on; $('diagBtn').disabled = on;
+  renderList(); renderLive();
+}
+function maybeFinish(){
+  if (run && !run.ending && run.devices.every(d => run.hits.has(d.id) && !run.hits.get(d.id).pending)) finish('all detected');
+}
+function finish(reason){
+  if (!run) return;
+  run.ending = true;
+  run.hits.forEach(h => { if (h.pending) locate(h, true); });
+  const rec = record(run, reason);
+  results.unshift(rec);
+  const stored = save(K_RES, results);
+  if (stored) try { localStorage.removeItem(K_RUN); } catch {}
+  const n = run.hits.size, total = run.devices.length;
+  stopScan(scan); scan = null;
+  run = null; keepAwake(false); setRunning(false);
+  $('bleStatus').textContent = 'BLE: idle';
+  if (stored) $('msg').textContent = `Test saved: ${n}/${total} detected (${reason}).`;
+  renderResults();
+}
+
+// ---------- CSV ----------
+const HEAD = ['test_description','test_start_utc','end_reason','device_name','device_id','status','detected_utc',
+  'seconds_from_start','latitude','longitude','speed_kmh','speed_source','gps_accuracy_m','position_method','fix_offset_s','rssi','note'];
+function cell(v){
+  if (v == null) return '';
+  let s = String(v);
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;   // stop spreadsheet formula injection
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+function record(r, reason){
+  const rows = r.devices.map(d => {
+    const h = r.hits.get(d.id), p = h && h.pos;
+    const secs = h ? (h.t - r.started)/1000 : null;
+    const notes = [];
+    if (h && secs < 3) notes.push('seen within 3 s of start: may already have been awake');
+    if (h && !p) notes.push('no GPS fix');
+    if (r.lost) notes.push('page was hidden during test');
+    return [r.desc, new Date(r.started).toISOString(), reason, d.name, d.id, h ? 'detected' : 'NOT DETECTED',
+      h ? new Date(h.t).toISOString() : null, h ? +secs.toFixed(2) : null,
+      p ? +p.lat.toFixed(7) : null, p ? +p.lon.toFixed(7) : null,
+      p && p.speed != null ? +(p.speed*3.6).toFixed(1) : null, p && p.speed != null ? p.src : null,
+      p ? Math.round(p.acc) : null, p ? p.method : null, p ? +(p.age/1000).toFixed(2) : null,
+      h ? h.rssi : null, notes.join('; ')].map(cell).join(',');
+  });
+  return {started:r.started, desc:r.desc, found:r.hits.size, total:r.devices.length, rows};
+}
+const csv = recs => [HEAD.join(','), ...recs.flatMap(r => r.rows)].join('\r\n') + '\r\n';
+const fname = r => 'beacon_' + new Date(r.started).toISOString().slice(0,19).replace(/[:T]/g,'-') + '.csv';
+function persistRun(){ if (run && !run.ending) save(K_RUN, record(run, 'interrupted')); }
+
+async function exportCsv(text, name){
+  try {
+    const file = new File([text], name, {type:'text/csv'});
+    if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file]}); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  // Fallback: show the text (always works) and try the clipboard.
+  $('csvBox').hidden = false; $('csvBox').value = text; $('csvBox').select();
+  try { await navigator.clipboard.writeText(text); $('msg').textContent = 'CSV copied to clipboard.'; }
+  catch { $('msg').textContent = 'Copy the CSV from the box below.'; }
+}
+
+// ---------- device list ----------
+async function pickDevice(){
+  if (!bt) { $('cfgMsg').textContent = 'No Web Bluetooth here. Open in Bluefy over https.'; return null; }
+  try { return await bt.requestDevice({acceptAllDevices:true}); }
+  catch (e) { $('cfgMsg').textContent = 'Nothing added: ' + e.message; return null; }
+}
+async function addDevice(){
+  if (devices.length >= MAX) return;
+  const dev = await pickDevice();
+  if (!dev) return;
+  if (!dev.name) { $('cfgMsg').textContent = 'That device has no friendly name, so it was not added.'; return; }
+  if (devices.some(d => d.id === dev.id || d.name === dev.name)) { $('cfgMsg').textContent = `${dev.name} is already in the list.`; return; }
+  devices.push({id:dev.id, name:dev.name});
+  handles.set(dev.id, dev);
+  save(K_DEV, devices);
+  $('cfgMsg').textContent = `Added ${dev.name}.`;
+  renderAll();
+}
+async function relink(d){
+  const dev = await pickDevice();
+  if (!dev) return;
+  if (dev.name !== d.name) { $('cfgMsg').textContent = `You picked ${dev.name || 'an unnamed device'}, not ${d.name}.`; return; }
+  handles.delete(d.id);
+  d.id = dev.id; handles.set(dev.id, dev);
+  save(K_DEV, devices); renderAll();
+}
+function removeDevice(d){
+  if (!confirm(`Delete ${d.name} from the list?`)) return;
+  devices = devices.filter(x => x !== d);
+  handles.delete(d.id);
+  save(K_DEV, devices); renderAll();
+}
+
+// ---------- rendering ----------
+function renderList(){
+  $('count').textContent = `Device list (${devices.length}/${MAX})`;
+  $('addBtn').disabled = !!run || devices.length >= MAX;
+  $('list').replaceChildren(...devices.map(d => {
+    const row = el('div', null, 'row'), info = el('div'), acts = el('div', null, 'btns');
+    info.append(el('div', d.name));
+    if (!bt?.requestLEScan) info.append(el('div', handles.has(d.id) ? 'linked' : 'not linked', 'sub ' + (handles.has(d.id) ? 'ok' : 'warn')));
+    if (!run) {
+      if (!bt?.requestLEScan && !handles.has(d.id)) acts.append(btn('Re-link', () => relink(d)));
+      acts.append(btn('Delete', () => removeDevice(d), 'bad'));
+    }
+    row.append(info, acts);
+    return row;
+  }));
+  if (!devices.length) $('list').append(el('div', 'No devices yet.', 'sub'));
+}
+function renderLive(){
+  const list = run ? run.devices : devices;
+  $('progress').textContent = run ? `Detected ${run.hits.size} of ${list.length}` : `Devices (${list.length})`;
+  $('live').replaceChildren(...list.map(d => {
+    const h = run && run.hits.get(d.id), p = h && h.pos;
+    const row = el('div', null, 'row'), info = el('div');
+    info.append(el('div', d.name));
+    if (p) info.append(el('div', `${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}` + (p.speed != null ? ` · ${(p.speed*3.6).toFixed(1)} km/h` : ''), 'sub'));
+    row.append(info, el('div', h ? new Date(h.t).toLocaleTimeString() : run ? 'waiting' : '', h ? 'ok' : 'sub'));
+    return row;
+  }));
+}
+function renderResults(){
+  $('results').replaceChildren(...results.map(r => {
+    const row = el('div', null, 'row'), info = el('div'), acts = el('div', null, 'btns');
+    info.append(el('div', r.desc || '(no description)'), el('div', `${new Date(r.started).toLocaleString()} · ${r.found}/${r.total}`, 'sub'));
+    acts.append(btn('Export', () => exportCsv(csv([r]), fname(r))),
+      btn('Delete', () => { if (confirm('Delete this result?')) { results = results.filter(x => x !== r); save(K_RES, results); renderResults(); } }, 'bad'));
+    row.append(info, acts);
+    return row;
+  }));
+  if (!results.length) $('results').append(el('div', 'None yet.', 'sub'));
+  $('shareAll').disabled = $('clearAll').disabled = !results.length;
+}
+function renderAll(){ renderList(); renderLive(); renderResults(); }
+
+// ---------- scan check ----------
+function diagLog(line){
+  const box = $('diag');
+  box.textContent = (new Date().toLocaleTimeString() + '  ' + line + '\n' + box.textContent).slice(0, 5000);
+}
+async function diagnose(){
+  if (run || diagOn) return;
+  diagOn = true; $('diagBtn').disabled = $('startBtn').disabled = true;
+  $('diag').textContent = '';
+  diagLog(`requestLEScan: ${!!bt?.requestLEScan}, getDevices: ${!!bt?.getDevices}, linked: ${handles.size}`);
+  let s = null;
+  try { s = await startScan(); diagLog('Listening by: ' + s.mode); }
+  catch (e) { diagLog(e.message); }
+  setTimeout(() => { stopScan(s); diagOn = false; $('diagBtn').disabled = !!run; $('startBtn').disabled = false; diagLog('Check finished.'); }, s ? 30000 : 0);
+}
+
+// ---------- wiring ----------
+function tab(cfg){
+  $('cfg').hidden = !cfg; $('test').hidden = cfg;
+  $('tabCfg').classList.toggle('on', cfg); $('tabTest').classList.toggle('on', !cfg);
+}
+$('tabTest').onclick = () => tab(false);
+$('tabCfg').onclick = () => tab(true);
+$('startBtn').onclick = startTest;
+$('endBtn').onclick = () => finish('ended by user');
+$('addBtn').onclick = addDevice;
+$('diagBtn').onclick = diagnose;
+$('shareAll').onclick = () => exportCsv(csv(results), 'beacon_all_results.csv');
+$('clearAll').onclick = () => { if (confirm('Delete ALL saved results?')) { results = []; save(K_RES, results); renderResults(); } };
+document.addEventListener('visibilitychange', () => {
+  if (!run) return;
+  if (document.hidden) { run.lost = true; persistRun(); }
+  else { keepAwake(true); $('msg').textContent = 'Page was in the background: detections may have been missed.'; }
+});
+
+// Recover a test cut short by a reload or crash.
+const left = load(K_RUN, null);
+if (left) { results.unshift(left); if (save(K_RES, results)) try { localStorage.removeItem(K_RUN); } catch {} $('msg').textContent = 'An interrupted test was recovered into Saved results.'; }
+renderAll();
+restoreHandles();
+startGps();
+})();
+</script>
+</body>
+</html>
