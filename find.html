@@ -79,6 +79,7 @@
     <p class="muted">The device clock is synced from this phone automatically on connect.</p>
     <div class="row"><button id="btnSync" disabled>Sync clock now</button></div>
   </div>
+  <p class="muted" id="buildInfo" style="text-align:center"></p>
 </section>
 
 <section id="tab-wedges">
@@ -146,6 +147,9 @@
 
 <script>
 'use strict';
+// Bump on every change to this page, so it's easy to see whether the browser
+// is showing the latest version.
+const APP_BUILD = 6, APP_BUILD_DATE = '2026-12-18';
 const NUS_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const NUS_RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // app -> device
 const NUS_TX      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // device -> app
@@ -319,6 +323,7 @@ async function refreshStatus() {
     <div>Wedges</div><div>${s.ntgt ? `<span class="${s.npres ? 'ok' : 'muted'}">${s.npres} of ${s.ntgt} present</span>`
       : '<span class="warn">None monitored. Add them on the Wedges tab.</span>'}</div>
     <div>Device clock</div><div>${s.valid ? fmtDate(s.time) + (Math.abs(drift) > 2 ? ` <span class="warn">(${drift > 0 ? '+' : ''}${drift}s)</span>` : '') : '<span class="bad">Not set</span>'}</div>
+    <div>Firmware build</div><div>${s.fw ? s.fw : '<span class="warn">old (before build 6)</span>'}</div>
     <div>Uptime</div><div>${fmtDur(s.uptime)}</div>
     <div>Detection</div><div>${s.win || '?'} s rolling window</div>
     <div>Longest gap</div><div>${s.pkts ? `<span class="${gapCls}">${(s.gap / 1000).toFixed(1)} s</span>` : '–'}
@@ -728,6 +733,7 @@ $('winSel').onchange = async () => {
 $('btnDownload').onclick = downloadLog;
 $('btnClear').onclick = clearLog;
 $('btnShare').onclick = shareCsv;
+$('buildInfo').textContent = `App build ${APP_BUILD} · ${APP_BUILD_DATE}`;
 setConnected(false);
 render();
 </script>
