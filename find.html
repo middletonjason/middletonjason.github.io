@@ -18,10 +18,10 @@
          background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 0 40px; }
   header { padding: 14px 16px 6px; display: flex; align-items: center; gap: 10px; }
   header h1 { font-size: 18px; margin: 0; flex: 1; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
   .dot.on { background: var(--ok); }
   nav { display: flex; gap: 6px; padding: 6px 12px; position: sticky; top: 0; background: var(--bg); z-index: 2; }
-  nav button { flex: 1; background: var(--card); color: var(--text); border: 1px solid var(--line); }
+  nav button { flex: 1; background: var(--card); color: var(--text); border: 1px solid var(--line); padding: 10px 6px; }
   nav button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
   section { display: none; padding: 6px 12px; }
   section.active { display: block; }
@@ -30,20 +30,25 @@
   button { font: inherit; padding: 10px 14px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
   button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
   button.danger { background: var(--bad); }
+  button.small { padding: 6px 12px; font-size: 13px; }
+  button.link { background: none; color: var(--bad); padding: 6px 4px; font-size: 13px; }
   button:disabled { opacity: .45; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .row > button { flex: 1; }
   .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; }
-  .kv div:nth-child(odd) { color: var(--muted); }
+  .kv > div:nth-child(odd) { color: var(--muted); }
   .muted { color: var(--muted); font-size: 13px; }
   .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
-  ul.devs { list-style: none; margin: 0; padding: 0; }
-  ul.devs li { padding: 10px 4px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 10px; cursor: pointer; }
-  ul.devs li.sel { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+  ul.list { list-style: none; margin: 0; padding: 0; }
+  ul.list li { padding: 10px 2px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  ul.list li:last-child { border-bottom: 0; }
+  ul.list .grow { flex: 1; min-width: 0; }
+  ul.list .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   th, td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: 600; }
+  tr.tripstart td { border-top: 2px solid var(--line); }
   .tablewrap { overflow-x: auto; }
   progress { width: 100%; }
   #toast { position: fixed; left: 12px; right: 12px; bottom: 16px; background: #000c; color: #fff; padding: 10px 14px;
@@ -59,7 +64,7 @@
 </header>
 <nav>
   <button data-tab="status" class="active">Status</button>
-  <button data-tab="wedge">Wedge</button>
+  <button data-tab="wedges">Wedges</button>
   <button data-tab="trips">Trips</button>
   <button data-tab="log">Log</button>
 </nav>
@@ -71,33 +76,33 @@
   </div>
   <div class="card">
     <h2>Clock</h2>
-    <p class="muted" id="clockInfo">The device clock is synced from this phone automatically on connect.</p>
+    <p class="muted">The device clock is synced from this phone automatically on connect.</p>
     <div class="row"><button id="btnSync" disabled>Sync clock now</button></div>
   </div>
 </section>
 
-<section id="tab-wedge">
+<section id="tab-wedges">
   <div class="card">
-    <h2>Monitored device</h2>
-    <div id="targetInfo" class="muted">Not connected</div>
+    <h2 id="monTitle">Monitored Wedges</h2>
+    <ul class="list" id="monList"><li class="muted">Connect to see the monitored Wedges.</li></ul>
   </div>
   <div class="card">
-    <h2>Scan for BLE devices</h2>
-    <p class="muted">The scanner listens for 10 s and lists nearby advertisers. Tap one to monitor it.</p>
-    <div class="row"><button id="btnDiscover" disabled>Scan</button></div>
+    <h2>Add Wedges</h2>
+    <p class="muted">The scanner listens for 10 s and lists nearby BLE devices. Tap Add next to each Wedge to monitor it (up to 10).</p>
+    <div class="row"><button id="btnDiscover" disabled>Scan for devices</button></div>
     <progress id="discProg" max="100" value="0" style="display:none"></progress>
-    <ul class="devs" id="devList"></ul>
+    <ul class="list" id="devList"></ul>
   </div>
 </section>
 
 <section id="tab-trips">
   <div class="card">
     <h2>Trips</h2>
-    <p class="muted">A trip runs from USB on until the Wedge signal is lost after USB off. The tail is expected to be about 240 s.</p>
+    <p class="muted">A trip runs from USB on until every Wedge's signal is lost after USB off. Each Wedge's tail is expected to be about 240 s.</p>
     <div class="tablewrap"><table id="tripTable"></table></div>
   </div>
   <div class="card">
-    <h2>Wedge seen while vehicle off</h2>
+    <h2>Wedges seen while vehicle off</h2>
     <div class="tablewrap"><table id="offTable"></table></div>
   </div>
 </section>
@@ -105,7 +110,7 @@
 <section id="tab-log">
   <div class="card">
     <h2>Log data</h2>
-    <p class="muted" id="logInfo">No log downloaded.</p>
+    <p class="muted" id="logInfo">No log downloaded yet.</p>
     <progress id="logProg" max="100" value="0" style="display:none"></progress>
     <div class="row">
       <button id="btnDownload" disabled>Download log</button>
@@ -132,18 +137,26 @@
 const NUS_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const NUS_RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // app -> device
 const NUS_TX      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // device -> app
-const EVENTS = { 1: 'BOOT', 2: 'USB_ON', 3: 'USB_OFF', 4: 'BLE_DETECTED', 5: 'BLE_LOST', 6: 'TIME_SYNC', 7: 'LOG_CLEARED' };
+const EVENTS = { 1: 'BOOT', 2: 'USB_ON', 3: 'USB_OFF', 4: 'BLE_DETECTED', 5: 'BLE_LOST', 6: 'TIME_SYNC',
+                 7: 'LOG_CLEARED', 8: 'TARGET', 9: 'TARGET_REMOVED' };
+const EV = { BOOT: 1, USB_ON: 2, USB_OFF: 3, DETECTED: 4, LOST: 5, TIME_SYNC: 6, CLEARED: 7, TARGET: 8, TARGET_REMOVED: 9 };
+const NO_DEV = 255, MAX_TARGETS = 10;
 const EXPECTED_TAIL_S = 240, TAIL_TOLERANCE_S = 30;
 
 const $ = id => document.getElementById(id);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
 let device = null, rxChar = null, rxBuf = '';
-let pending = null;          // { collect(line) -> bool done, resolve, reject, timer }
+let pending = null;          // in-flight request
 const queue = [];
 let statusTimer = null;
-let records = JSON.parse(localStorage.getItem('wss.records') || '[]');
-let lastStatus = null;
-let deviceRecs = null;          // record count reported by the device
+let records = load('wss.records', []);
+let targets = load('wss.targets', []);     // [{slot, mac, name, present, rssi, ago, pkts}]
+let knownNames = load('wss.names', {});    // MAC -> friendly name (every Wedge ever seen)
+let lastStatus = null, deviceRecs = null;
 let downloading = false, lastAutoDownload = 0;
+let discovered = [];
 
 // ---------- UI helpers ----------
 function toast(msg, ms = 2500) {
@@ -165,17 +178,18 @@ function fmtDur(s) {
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
   return h ? `${h}h ${pad(m)}m` : m ? `${m}m ${pad(sec)}s` : `${sec}s`;
 }
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const csvCell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 
 function setConnected(on) {
   $('connDot').classList.toggle('on', on);
   $('btnConnect').textContent = on ? 'Disconnect' : 'Connect';
   ['btnSync', 'btnDiscover', 'btnDownload', 'btnClear'].forEach(id => $(id).disabled = !on);
-  if (!on) {
-    $('statusKv').innerHTML = '<div>State</div><div>Not connected</div>';
-    $('targetInfo').textContent = 'Not connected';
-  }
+  if (!on) $('statusKv').innerHTML = '<div>State</div><div>Not connected</div>';
+  renderTargets();
+  renderDiscovered();
 }
+const isConnected = () => !!(device && device.gatt.connected && rxChar);
 
 // ---------- BLE transport ----------
 async function connect() {
@@ -195,12 +209,17 @@ async function connect() {
     setConnected(true);
     toast('Connected to ' + (device.name || 'device'));
     await refreshStatus();
+    await refreshTargets();
     await autoSyncClock();
     await downloadLog();
-    statusTimer = setInterval(() => { if (!pending && !queue.length) refreshStatus().catch(() => {}); }, 5000);
+    statusTimer = setInterval(poll, 5000);
   } catch (e) {
     if (e.name !== 'NotFoundError') toast('Connect failed: ' + e.message, 4000);
   }
+}
+async function poll() {
+  if (pending || queue.length) return;
+  try { await refreshStatus(); await refreshTargets(); } catch { }
 }
 function disconnect() { if (device && device.gatt.connected) device.gatt.disconnect(); }
 function onDisconnected() {
@@ -265,18 +284,10 @@ const expectLine = prefix => (line, p) => {
   return false;
 };
 
-// ---------- Commands ----------
+// ---------- Status ----------
 function parseStatus(line) {
   const s = {};
-  const tgtIdx = line.indexOf(' target=');
-  const head = tgtIdx >= 0 ? line.slice(3, tgtIdx) : line.slice(3);
-  head.trim().split(/\s+/).forEach(kv => { const [k, v] = kv.split('='); s[k] = Number(v); });
-  if (tgtIdx >= 0) {
-    const t = line.slice(tgtIdx + 8);
-    const c = t.indexOf(',');
-    s.targetMac = c >= 0 ? t.slice(0, c) : t;
-    s.targetName = c >= 0 ? t.slice(c + 1) : '';
-  }
+  line.slice(3).trim().split(/\s+/).forEach(kv => { const [k, v] = kv.split('='); s[k] = Number(v); });
   return s;
 }
 async function refreshStatus() {
@@ -284,29 +295,28 @@ async function refreshStatus() {
   const s = lastStatus = parseStatus(line);
   const battPct = Math.max(0, Math.min(100, Math.round((s.batt - 3300) / 9)));
   const drift = s.valid ? s.time - Math.round(Date.now() / 1000) : null;
+  const gapCls = s.gap >= 10000 ? 'bad' : s.gap >= 3000 ? 'warn' : 'ok';
   $('statusKv').innerHTML = `
     <div>Power</div><div>${s.usb ? '<span class="ok">USB (journey)</span>' : 'Battery'}</div>
     <div>Battery</div><div>${(s.batt / 1000).toFixed(2)} V (~${battPct}%)</div>
-    <div>Wedge</div><div>${s.present ? `<span class="ok">Present</span> (${s.rssi} dBm)` : '<span class="muted">Not detected</span>'}</div>
+    <div>Wedges</div><div>${s.ntgt ? `<span class="${s.npres ? 'ok' : 'muted'}">${s.npres} of ${s.ntgt} present</span>`
+      : '<span class="warn">None monitored. Add them on the Wedges tab.</span>'}</div>
     <div>Device clock</div><div>${s.valid ? fmtDate(s.time) + (Math.abs(drift) > 2 ? ` <span class="warn">(${drift > 0 ? '+' : ''}${drift}s)</span>` : '') : '<span class="bad">Not set</span>'}</div>
     <div>Uptime</div><div>${fmtDur(s.uptime)}</div>
-    <div>Last packet</div><div>${s.ago == null ? '–' : s.ago < 0 ? '<span class="muted">never</span>'
-      : `${fmtDur(s.ago)} ago`} <span class="muted">(${(s.pkts ?? 0).toLocaleString()} packets)</span></div>
-    <div>Scanner</div><div>${s.scan ? 'running' : 'idle'} <span class="muted">· ${(s.rpts ?? 0).toLocaleString()} reports · ${s.srst ?? 0} restarts</span></div>
+    <div>Longest gap</div><div>${s.pkts ? `<span class="${gapCls}">${(s.gap / 1000).toFixed(1)} s</span>` : '–'}
+      <span class="muted">between packets of one Wedge, since last refresh${s.ci ? ` · link ${s.ci} ms` : ''}</span></div>
+    <div>Scanner</div><div>${s.scan ? 'running' : 'idle'} <span class="muted">· ${(s.rpts ?? 0).toLocaleString()} reports · ${(s.pkts ?? 0).toLocaleString()} Wedge packets · ${s.srst ?? 0} restarts</span></div>
     <div>Trip count</div><div>${s.trip}</div>
     <div>Log records</div><div>${s.recs}</div>
     ${s.ferr ? `<div>Flash</div><div class="bad">${s.ferr} write errors. Use "Clear device log" to reformat.</div>` : ''}`;
-  // Keep the Trips/Log tabs current: fetch the log whenever the device has
-  // a different number of records from what we last downloaded.
+  // Keep the Trips/Log tabs current: fetch the log whenever the device has a
+  // different number of records from what we last downloaded.
   deviceRecs = s.recs;
   renderLogInfo();
   if (s.recs !== records.length && !downloading && Date.now() - lastAutoDownload > 10000) {
     lastAutoDownload = Date.now();
     setTimeout(() => downloadLog(), 0);
   }
-  $('targetInfo').innerHTML = s.targetMac
-    ? `<b>${esc(s.targetName || '(no name)')}</b><br><span class="mono">${esc(s.targetMac)}</span>`
-    : '<span class="warn">No device selected. Scan below and pick the Wedge.</span>';
   return s;
 }
 async function syncClock() {
@@ -320,46 +330,107 @@ async function autoSyncClock() {
   if (!lastStatus.valid || drift > 5) await syncClock();
 }
 
+// ---------- Monitored Wedges ----------
+async function refreshTargets() {
+  const list = [];
+  await request('TARGETS?', (line) => {
+    if (line.startsWith('ERR')) throw new Error(line);
+    const m = line.match(/^TGT (\d+) (\S+) (\d) (-?\d+) (-?\d+) (\d+) ?(.*)$/);
+    if (m) list.push({ slot: +m[1], mac: m[2], present: m[3] === '1', rssi: +m[4], ago: +m[5], pkts: +m[6], name: m[7] });
+    return line === 'TARGETS END';
+  });
+  targets = list;
+  save('wss.targets', targets.map(({ slot, mac, name }) => ({ slot, mac, name })));
+  const before = JSON.stringify(knownNames);
+  targets.forEach(t => { if (t.name) knownNames[t.mac] = t.name; else knownNames[t.mac] ??= ''; });
+  save('wss.names', knownNames);
+  renderTargets();
+  renderDiscovered();
+  if (JSON.stringify(knownNames) !== before) render();   // Wedge names in Trips/Log
+}
+function renderTargets() {
+  $('monTitle').textContent = `Monitored Wedges (${targets.length}/${MAX_TARGETS})`;
+  if (!targets.length) {
+    $('monList').innerHTML = `<li class="muted">${isConnected() ? 'None yet. Scan below and add your Wedges.' : 'Connect to see the monitored Wedges.'}</li>`;
+    return;
+  }
+  const live = isConnected();
+  $('monList').innerHTML = targets.slice().sort((a, b) => a.slot - b.slot).map(t => {
+    let state = '<span class="muted">offline</span>';
+    if (live && t.ago !== undefined) {
+      state = t.present ? `<span class="ok">Present</span> <span class="muted">${t.rssi} dBm</span>`
+        : t.ago < 0 ? '<span class="muted">not seen yet</span>'
+        : `<span class="muted">last seen ${fmtDur(t.ago)} ago</span>`;
+    }
+    return `<li>
+      <span class="dot ${live && t.present ? 'on' : ''}"></span>
+      <div class="grow"><div class="name">${esc(t.name || '(no name)')}</div>
+        <div class="mono muted">${esc(t.mac)} · slot ${t.slot + 1}</div><div>${state}</div></div>
+      <button class="link" data-del="${esc(t.mac)}" ${live ? '' : 'disabled'}>Remove</button></li>`;
+  }).join('');
+  $('monList').querySelectorAll('[data-del]').forEach(b => b.onclick = () => removeTarget(b.dataset.del));
+}
+async function addTarget(mac, name) {
+  name = (name || '').replace(/[^\x20-\x7e]/g, '').slice(0, 20);
+  try {
+    const line = await request(`ADD ${mac} ${name}`.trim(), expectLine('OK ADD'));
+    knownNames[mac] = name; save('wss.names', knownNames);
+    toast(`Monitoring ${name || mac} (slot ${+line.split(' ')[2] + 1})`);
+    await refreshTargets();
+  } catch (e) { toast(e.message === 'ERR FULL' ? `All ${MAX_TARGETS} slots are in use. Remove a Wedge first.` : e.message, 4000); }
+}
+async function removeTarget(mac) {
+  const t = targets.find(x => x.mac === mac);
+  if (!confirm(`Stop monitoring "${t?.name || mac}"?`)) return;
+  try {
+    await request(`DEL ${mac}`, expectLine('OK DEL'));
+    toast('Removed');
+    await refreshTargets();
+  } catch (e) { toast(e.message, 4000); }
+}
+
 async function discover() {
   const secs = 10;
   $('btnDiscover').disabled = true;
+  discovered = [];
   $('devList').innerHTML = '';
   const prog = $('discProg'); prog.style.display = 'block'; prog.value = 0;
   const t0 = Date.now();
   const tick = setInterval(() => prog.value = Math.min(100, (Date.now() - t0) / (secs * 10)), 200);
-  const devs = [];
   try {
-    await request('DISCOVER ' + secs, (line, p) => {
+    await request('DISCOVER ' + secs, (line) => {
       if (line.startsWith('ERR')) throw new Error(line);
       if (line.startsWith('DEV ')) {
         const m = line.match(/^DEV (\S+) (-?\d+) ?(.*)$/);
-        if (m) devs.push({ mac: m[1], rssi: +m[2], name: m[3] });
+        if (m) discovered.push({ mac: m[1], rssi: +m[2], name: m[3] });
       }
       return line === 'DISCOVER END';
     }, (secs + 8) * 1000);
   } catch (e) { toast(e.message, 4000); }
   clearInterval(tick); prog.style.display = 'none';
-  $('btnDiscover').disabled = false;
-  devs.sort((a, b) => (b.name ? 1 : 0) - (a.name ? 1 : 0) || b.rssi - a.rssi);
-  const cur = lastStatus && lastStatus.targetMac;
-  $('devList').innerHTML = devs.length ? devs.map((d, i) => `
-    <li data-i="${i}" class="${d.mac === cur ? 'sel' : ''}">
-      <div><b>${esc(d.name || '(no name)')}</b><br><span class="mono muted">${esc(d.mac)}</span></div>
-      <div class="muted">${d.rssi} dBm</div>
-    </li>`).join('') : '<li class="muted">No devices found</li>';
-  $('devList').querySelectorAll('li[data-i]').forEach(li => li.onclick = async () => {
-    const d = devs[+li.dataset.i];
-    if (!confirm(`Monitor "${d.name || '(no name)'}" (${d.mac})?`)) return;
-    const name = (d.name || '').replace(/[^\x20-\x7e]/g, '').slice(0, 24);
-    try {
-      await request(`TARGET ${d.mac} ${name}`.trim(), expectLine('OK TARGET'));
-      toast('Now monitoring ' + (d.name || d.mac));
-      await refreshStatus();
-      $('devList').querySelectorAll('li').forEach(x => x.classList.toggle('sel', x === li));
-    } catch (e) { toast(e.message, 4000); }
+  $('btnDiscover').disabled = !isConnected();
+  discovered.sort((a, b) => (b.name ? 1 : 0) - (a.name ? 1 : 0) || b.rssi - a.rssi);
+  renderDiscovered(true);
+}
+function renderDiscovered(afterScan) {
+  if (!discovered.length) {
+    $('devList').innerHTML = afterScan ? '<li class="muted">No devices found</li>' : '';
+    return;
+  }
+  const monitored = new Set(targets.map(t => t.mac));
+  const full = targets.length >= MAX_TARGETS;
+  $('devList').innerHTML = discovered.map((d, i) => `
+    <li><div class="grow"><div class="name">${esc(d.name || '(no name)')}</div>
+      <div class="mono muted">${esc(d.mac)} · ${d.rssi} dBm</div></div>
+      ${monitored.has(d.mac) ? '<span class="ok muted">Monitoring</span>'
+        : `<button class="small" data-add="${i}" ${full || !isConnected() ? 'disabled' : ''}>Add</button>`}</li>`).join('');
+  $('devList').querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
+    const d = discovered[+b.dataset.add];
+    addTarget(d.mac, d.name);
   });
 }
 
+// ---------- Log download / clear ----------
 async function downloadLog() {
   if (downloading) return;
   downloading = true;
@@ -370,24 +441,23 @@ async function downloadLog() {
     await request('LOG?', (line) => {
       if (line.startsWith('LOG BEGIN')) { total = +line.split(' ')[2] || 0; return false; }
       if (line.startsWith('R,')) {
-        const [, trip, ev, time, aux, flags, rssi] = line.split(',').map(Number);
-        recs.push({ trip, ev, time, aux, flags, rssi });
+        const [, trip, ev, time, aux, flags, rssi, dev] = line.split(',').map(Number);
+        recs.push({ trip, ev, time, aux, flags, rssi, dev: isNaN(dev) ? 0 : dev });
         if (total) prog.value = recs.length * 100 / total;
         return false;
       }
       return line === 'LOG END';
     }, 8000);
     records = recs;
-    localStorage.setItem('wss.records', JSON.stringify(records));
+    save('wss.records', records);
     localStorage.setItem('wss.downloaded', String(Date.now()));
     toast(`Downloaded ${recs.length} records`);
     render();
   } catch (e) { toast('Download failed: ' + e.message, 4000); }
   prog.style.display = 'none';
   downloading = false;
-  $('btnDownload').disabled = !(device && device.gatt.connected);
+  $('btnDownload').disabled = !isConnected();
 }
-
 async function clearLog() {
   if (!confirm('Erase all log records on the device? Download/share the CSV first if you need it.')) return;
   try {
@@ -398,15 +468,20 @@ async function clearLog() {
 }
 
 // ---------- Analysis ----------
+const macLow32 = mac => { const p = mac.split(':').map(h => parseInt(h, 16)); return (p[5] | p[4] << 8 | p[3] << 16 | p[2] << 24) >>> 0; };
+const low32ToSuffix = v => [24, 16, 8, 0].map(s => ((v >>> s) & 255).toString(16).toUpperCase().padStart(2, '0')).join(':');
+const wedgeLabel = mac => (mac && knownNames[mac]) || mac || '?';
+
 // Records before the first clock sync in a boot carry uptime seconds. If a
 // TIME_SYNC later in the same boot gives (epoch, uptime), estimate their epoch.
-function resolveTimes(recs) {
+// Also resolves each record's Wedge from the slot -> MAC mapping in TARGET events.
+function resolve(recs) {
   const out = recs.map(r => ({ ...r, valid: !!(r.flags & 1), usb: !!(r.flags & 2), name: EVENTS[r.ev] || ('EV' + r.ev) }));
   let segStart = 0;
   for (let i = 0; i <= out.length; i++) {
-    if (i === out.length || (out[i].ev === 1 && i > segStart)) {
+    if (i === out.length || (out[i].ev === EV.BOOT && i > segStart)) {
       const seg = out.slice(segStart, i);
-      const sync = seg.find(r => r.ev === 6);
+      const sync = seg.find(r => r.ev === EV.TIME_SYNC);
       const offset = sync ? sync.time - sync.aux : null;
       seg.forEach(r => {
         if (r.valid) { r.t = r.time; r.t2 = r.aux; r.timeStatus = 'valid'; }
@@ -414,6 +489,23 @@ function resolveTimes(recs) {
         else { r.t = null; r.t2 = null; r.timeStatus = 'uptime'; }
       });
       segStart = i;
+    }
+  }
+  // Slot -> MAC. Falls back to today's list for logs without TARGET events.
+  const knownMacs = [...new Set([...Object.keys(knownNames), ...targets.map(t => t.mac)])];
+  const current = {}; targets.forEach(t => current[t.slot] = t.mac);
+  const slotMac = {};
+  for (const r of out) {
+    if (r.ev === EV.TARGET || r.ev === EV.TARGET_REMOVED) {
+      const mac = knownMacs.find(m => macLow32(m) === r.aux) || ('…' + low32ToSuffix(r.aux));
+      r.mac = mac;
+      if (r.ev === EV.TARGET) slotMac[r.dev] = mac; else delete slotMac[r.dev];
+    } else if (r.dev !== NO_DEV && (r.ev === EV.DETECTED || r.ev === EV.LOST)) {
+      r.mac = slotMac[r.dev] ?? current[r.dev] ?? `slot ${r.dev + 1}`;
+    }
+    if (r.ev === EV.USB_ON) {
+      const mon = Object.values(slotMac);
+      r.monitored = mon.length ? mon : Object.values(current);
     }
   }
   return out;
@@ -426,113 +518,152 @@ function displayTime(r, which = 't') {
 
 function analyse(evs) {
   const trips = [], offEvents = [];
-  let trip = null, phase = 'idle', present = false, off = null;
-  const closeTrip = () => { if (trip) trips.push(trip); trip = null; phase = 'idle'; };
+  const present = {}, off = {};
+  let trip = null;
+  const devOf = mac => trip.devs[mac] ??= { mac, firstDetect: null, presentAtStart: !!present[mac], gaps: [],
+                                            openGap: null, tail: null, tailOpen: false };
+  const closeTrip = note => {
+    if (!trip) return;
+    for (const d of Object.values(trip.devs)) {
+      if (d.openGap) { d.gaps.push(d.openGap); d.openGap = null; }
+      if (d.tailOpen && note) d.tailNote = note;
+    }
+    if (note) trip.notes.push(note);
+    trips.push(trip); trip = null;
+  };
+  const closeTripIfTailsDone = () => {
+    if (trip && trip.end != null && !Object.values(trip.devs).some(d => d.tailOpen)) closeTrip();
+  };
+  const closeOff = (mac, end, note) => {
+    const o = off[mac]; if (!o) return;
+    o.end = end; if (note) o.note = note; offEvents.push(o); delete off[mac];
+  };
   for (const r of evs) {
-    const t = r.t;
+    const t = r.t, mac = r.mac;
     switch (r.ev) {
-      case 1: // BOOT
-        if (trip) trip.notes.push('device rebooted');
-        closeTrip(); present = false;
-        if (off) { off.end = null; offEvents.push(off); off = null; }
+      case EV.BOOT:
+        closeTrip(trip ? 'device rebooted' : null);
+        Object.keys(off).forEach(m => closeOff(m, null, 'device rebooted'));
+        Object.keys(present).forEach(m => delete present[m]);
         break;
-      case 2: // USB_ON
-        closeTrip();
-        if (off) { off.end = t; off.note = 'ran into next trip'; offEvents.push(off); off = null; }
-        trip = { no: r.trip, start: t, startRec: r, end: null, firstDetect: null, presentAtStart: present,
-                 gaps: [], openGap: null, tail: null, notes: [] };
-        phase = 'trip';
+      case EV.USB_ON:
+        closeTrip(trip ? 'next trip started' : null);
+        Object.keys(off).forEach(m => closeOff(m, t, 'ran into next trip'));
+        trip = { no: r.trip, start: t, startRec: r, end: null, devs: {}, notes: [] };
+        (r.monitored || []).forEach(m => devOf(m));
+        Object.keys(present).forEach(m => { if (present[m]) devOf(m); });
         break;
-      case 3: // USB_OFF
+      case EV.USB_OFF:
         if (!trip) break;
         trip.end = t;
-        if (trip.openGap) { trip.openGap.end = t; trip.gaps.push(trip.openGap); trip.openGap = null; }
-        if (present) phase = 'tail';
-        else { trip.notes.push('no signal at USB off'); closeTrip(); }
+        for (const d of Object.values(trip.devs)) {
+          if (d.openGap) { d.openGap.end = t; d.gaps.push(d.openGap); d.openGap = null; }
+          if (present[d.mac]) d.tailOpen = true;
+        }
+        closeTripIfTailsDone();
         break;
-      case 4: // BLE_DETECTED
-        present = true;
-        if (phase === 'trip') {
-          if (trip.firstDetect == null && !trip.presentAtStart) trip.firstDetect = t;
-          if (trip.openGap) { trip.openGap.end = t; trip.gaps.push(trip.openGap); trip.openGap = null; }
-        } else if (phase === 'idle') {
-          off = { start: t, rec: r, end: null, rssi: r.rssi };
+      case EV.DETECTED: {
+        present[mac] = true;
+        if (trip && trip.end == null) {
+          const d = devOf(mac);
+          if (d.firstDetect == null && !d.presentAtStart) d.firstDetect = t;
+          if (d.openGap) { d.openGap.end = t; d.gaps.push(d.openGap); d.openGap = null; }
+        } else {
+          off[mac] = { mac, start: t, rec: r, end: null, rssi: r.rssi };
         }
         break;
-      case 5: // BLE_LOST
-        present = false;
-        if (phase === 'trip') trip.openGap = { start: t, confirm: r.t2 };
-        else if (phase === 'tail') { trip.tail = (t != null && trip.end != null) ? t - trip.end : null; trip.tailEnd = t; closeTrip(); }
-        else if (off) { off.end = t; offEvents.push(off); off = null; }
+      }
+      case EV.LOST: {
+        present[mac] = false;
+        const d = trip && trip.devs[mac];
+        if (trip && trip.end == null) devOf(mac).openGap = { start: t };
+        else if (d && d.tailOpen) {
+          d.tail = (t != null && trip.end != null) ? t - trip.end : null;
+          d.tailOpen = false;
+          closeTripIfTailsDone();
+        } else closeOff(mac, t);
         break;
+      }
     }
   }
   if (trip) { trip.notes.push('in progress'); trips.push(trip); }
-  if (off) { off.note = 'still present'; offEvents.push(off); }
+  Object.keys(off).forEach(m => closeOff(m, null, 'still present'));
   return { trips, offEvents };
 }
 
+// ---------- Rendering ----------
 function renderLogInfo() {
   const when = localStorage.getItem('wss.downloaded');
-  let txt = when
-    ? `${records.length} records downloaded ${new Date(+when).toLocaleString()}.`
-    : 'No log downloaded yet.';
+  let txt = when ? `${records.length} records downloaded ${new Date(+when).toLocaleString()}.` : 'No log downloaded yet.';
   if (deviceRecs != null) txt += ` The device currently holds ${deviceRecs} records.`;
   if (records.length) txt += ' * = time estimated from a later clock sync.';
   $('logInfo').textContent = txt;
 }
 
 function render() {
-  const evs = resolveTimes(records);
+  const evs = resolve(records);
   renderLogInfo();
   $('btnShare').disabled = !records.length;
 
-  $('logTable').innerHTML = '<tr><th>Time</th><th>Trip</th><th>Event</th><th>Pwr</th><th>Info</th></tr>' +
+  $('logTable').innerHTML = '<tr><th>Time</th><th>Trip</th><th>Event</th><th>Wedge</th><th>Pwr</th><th>Info</th></tr>' +
     evs.slice().reverse().map(r => {
       let info = '';
-      if (r.ev === 4) info = r.rssi + ' dBm';
-      else if (r.ev === 5) info = 'confirmed ' + displayTime(r, 't2').slice(11);
-      else if (r.ev === 2 || r.ev === 3) info = (r.aux / 1000).toFixed(2) + ' V';
-      const cls = r.ev === 4 ? 'ok' : r.ev === 5 ? 'warn' : '';
-      return `<tr><td class="mono">${displayTime(r)}</td><td>${r.trip}</td><td class="${cls}">${r.name}</td><td>${r.usb ? 'USB' : 'BATT'}</td><td>${info}</td></tr>`;
+      if (r.ev === EV.DETECTED) info = r.rssi + ' dBm';
+      else if (r.ev === EV.LOST) info = 'confirmed ' + displayTime(r, 't2').slice(11);
+      else if (r.ev === EV.USB_ON || r.ev === EV.USB_OFF) info = (r.aux / 1000).toFixed(2) + ' V';
+      else if (r.ev === EV.TARGET || r.ev === EV.TARGET_REMOVED) info = 'slot ' + (r.dev + 1);
+      const cls = r.ev === EV.DETECTED ? 'ok' : r.ev === EV.LOST ? 'warn' : '';
+      return `<tr><td class="mono">${displayTime(r)}</td><td>${r.trip}</td><td class="${cls}">${r.name}</td>
+        <td>${r.mac ? esc(wedgeLabel(r.mac)) : ''}</td><td>${r.usb ? 'USB' : 'BATT'}</td><td>${info}</td></tr>`;
     }).join('');
 
   const { trips, offEvents } = analyse(evs);
-  $('tripTable').innerHTML = '<tr><th>#</th><th>Start</th><th>Length</th><th>1st signal</th><th>Gaps</th><th>Tail</th></tr>' +
+  $('tripTable').innerHTML = '<tr><th>#</th><th>Start</th><th>Length</th><th>Wedge</th><th>1st signal</th><th>Gaps</th><th>Tail</th></tr>' +
     (trips.length ? trips.slice().reverse().map(tr => {
       const len = tr.start != null && tr.end != null ? tr.end - tr.start : null;
-      const first = tr.presentAtStart ? '<span class="muted">before USB</span>'
-        : tr.firstDetect != null ? '+' + fmtDur(tr.firstDetect - tr.start) : '<span class="bad">none</span>';
-      const gapTotal = tr.gaps.reduce((a, g) => a + ((g.end ?? g.start) - g.start), 0);
-      const gaps = tr.gaps.length ? `<span class="warn">${tr.gaps.length} (${fmtDur(gapTotal)})</span>` : '<span class="ok">0</span>';
-      let tail = '–';
-      if (tr.tail != null) {
-        const okTail = Math.abs(tr.tail - EXPECTED_TAIL_S) <= TAIL_TOLERANCE_S;
-        tail = `<span class="${okTail ? 'ok' : 'bad'}">${fmtDur(tr.tail)}</span>`;
-      }
+      const devs = Object.values(tr.devs).sort((a, b) => wedgeLabel(a.mac).localeCompare(wedgeLabel(b.mac)));
+      const n = Math.max(1, devs.length);
       const notes = tr.notes.length ? `<br><span class="muted">${tr.notes.join(', ')}</span>` : '';
-      const gapList = tr.gaps.length ? '<br><span class="muted">' + tr.gaps.map(g =>
-        `${g.start != null ? fmtDate(g.start).slice(11) : '?'} for ${fmtDur((g.end ?? g.start) - g.start)}`).join('<br>') + '</span>' : '';
-      return `<tr><td>${tr.no}</td><td class="mono">${tr.start != null ? fmtDate(tr.start) : displayTime(tr.startRec)}${notes}</td>
-        <td>${fmtDur(len)}</td><td>${first}</td><td>${gaps}${gapList}</td><td>${tail}</td></tr>`;
-    }).join('') : '<tr><td colspan="6" class="muted">No trips</td></tr>');
+      const head = `<td rowspan="${n}">${tr.no}</td>
+        <td rowspan="${n}" class="mono">${tr.start != null ? fmtDate(tr.start) : displayTime(tr.startRec)}${notes}</td>
+        <td rowspan="${n}">${fmtDur(len)}</td>`;
+      if (!devs.length) return `<tr class="tripstart">${head}<td colspan="4" class="muted">No Wedges monitored</td></tr>`;
+      return devs.map((d, i) => {
+        const first = d.presentAtStart ? '<span class="muted">before USB</span>'
+          : d.firstDetect != null ? '+' + fmtDur(d.firstDetect - tr.start) : '<span class="bad">none</span>';
+        const gapTotal = d.gaps.reduce((a, g) => a + ((g.end ?? g.start) - g.start), 0);
+        const gaps = d.gaps.length ? `<span class="warn">${d.gaps.length} (${fmtDur(gapTotal)})</span>` : '<span class="ok">0</span>';
+        const gapList = d.gaps.length ? '<br><span class="muted">' + d.gaps.map(g =>
+          `${g.start != null ? fmtDate(g.start).slice(11) : '?'} for ${g.end != null ? fmtDur(g.end - g.start) : '?'}`).join('<br>') + '</span>' : '';
+        let tail = '–';
+        if (d.tail != null) {
+          const okTail = Math.abs(d.tail - EXPECTED_TAIL_S) <= TAIL_TOLERANCE_S;
+          tail = `<span class="${okTail ? 'ok' : 'bad'}">${fmtDur(d.tail)}</span>`;
+        } else if (d.tailOpen || d.tailNote) tail = `<span class="muted">${d.tailNote || 'running'}</span>`;
+        return `<tr class="${i === 0 ? 'tripstart' : ''}">${i === 0 ? head : ''}
+          <td>${esc(wedgeLabel(d.mac))}</td><td>${first}</td><td>${gaps}${gapList}</td><td>${tail}</td></tr>`;
+      }).join('');
+    }).join('') : '<tr><td colspan="7" class="muted">No trips</td></tr>');
 
-  $('offTable').innerHTML = '<tr><th>Detected</th><th>Duration</th><th>RSSI</th></tr>' +
+  $('offTable').innerHTML = '<tr><th>Detected</th><th>Wedge</th><th>Duration</th><th>RSSI</th></tr>' +
     (offEvents.length ? offEvents.slice().reverse().map(o =>
-      `<tr><td class="mono">${o.start != null ? fmtDate(o.start) : displayTime(o.rec)}</td>
+      `<tr><td class="mono">${o.start != null ? fmtDate(o.start) : displayTime(o.rec)}</td><td>${esc(wedgeLabel(o.mac))}</td>
        <td class="bad">${o.end != null && o.start != null ? fmtDur(o.end - o.start) : (o.note || '?')}</td><td>${o.rssi} dBm</td></tr>`).join('')
-      : '<tr><td colspan="3" class="muted ok">None recorded</td></tr>');
+      : '<tr><td colspan="4" class="muted ok">None recorded</td></tr>');
 }
 
 // ---------- CSV / share ----------
 function buildCsv() {
-  const evs = resolveTimes(records);
-  const lines = ['trip,event,datetime_local,epoch_utc,confirm_datetime_local,power,rssi_dbm,batt_mv,time_status'];
+  const evs = resolve(records);
+  const lines = ['trip,event,datetime_local,epoch_utc,confirm_datetime_local,power,wedge_slot,wedge_name,wedge_mac,rssi_dbm,batt_mv,time_status'];
   for (const r of evs) {
     const dt = r.t != null ? fmtDate(r.t) : 'boot+' + r.time + 's';
-    const confirm = r.ev === 5 ? (r.t2 != null ? fmtDate(r.t2) : 'boot+' + r.aux + 's') : '';
-    const batt = (r.ev === 2 || r.ev === 3) ? r.aux : '';
-    lines.push([r.trip, r.name, dt, r.t ?? '', confirm, r.usb ? 'USB' : 'BATT', r.ev === 4 ? r.rssi : '', batt, r.timeStatus].join(','));
+    const confirm = r.ev === EV.LOST ? (r.t2 != null ? fmtDate(r.t2) : 'boot+' + r.aux + 's') : '';
+    const batt = (r.ev === EV.USB_ON || r.ev === EV.USB_OFF) ? r.aux : '';
+    const hasDev = r.dev !== NO_DEV && r.mac;
+    lines.push([r.trip, r.name, dt, r.t ?? '', confirm, r.usb ? 'USB' : 'BATT',
+      hasDev ? r.dev + 1 : '', hasDev ? knownNames[r.mac] || '' : '', hasDev ? r.mac : '',
+      r.ev === EV.DETECTED ? r.rssi : '', batt, r.timeStatus].map(csvCell).join(','));
   }
   return lines.join('\n') + '\n';
 }
