@@ -83,6 +83,18 @@
 
 <section id="tab-wedges">
   <div class="card">
+    <h2>Detection window</h2>
+    <p class="muted">A Wedge counts as present while at least one of its beacons has arrived within this rolling window. A loss is only logged when a whole window passes with no beacon. The logged loss time is the first missed beacon.</p>
+    <div class="row" style="align-items:center">
+      <select id="winSel" disabled style="font:inherit; padding:8px; border-radius:8px; flex:1">
+        <option value="2">2 s</option><option value="3">3 s</option><option value="4">4 s</option>
+        <option value="5">5 s</option><option value="6">6 s</option><option value="8">8 s</option>
+        <option value="10">10 s</option><option value="15">15 s</option><option value="20">20 s</option>
+        <option value="30">30 s</option>
+      </select>
+    </div>
+  </div>
+  <div class="card">
     <h2 id="monTitle">Monitored Wedges</h2>
     <ul class="list" id="monList"><li class="muted">Connect to see the monitored Wedges.</li></ul>
   </div>
@@ -184,7 +196,7 @@ const csvCell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' 
 function setConnected(on) {
   $('connDot').classList.toggle('on', on);
   $('btnConnect').textContent = on ? 'Disconnect' : 'Connect';
-  ['btnSync', 'btnDiscover', 'btnDownload', 'btnClear'].forEach(id => $(id).disabled = !on);
+  ['btnSync', 'btnDiscover', 'btnDownload', 'btnClear', 'winSel'].forEach(id => $(id).disabled = !on);
   if (!on) $('statusKv').innerHTML = '<div>State</div><div>Not connected</div>';
   renderTargets();
   renderDiscovered();
@@ -295,7 +307,12 @@ async function refreshStatus() {
   const s = lastStatus = parseStatus(line);
   const battPct = Math.max(0, Math.min(100, Math.round((s.batt - 3300) / 9)));
   const drift = s.valid ? s.time - Math.round(Date.now() / 1000) : null;
-  const gapCls = s.gap >= 10000 ? 'bad' : s.gap >= 3000 ? 'warn' : 'ok';
+  const winMs = (s.win || 5) * 1000;
+  const gapCls = s.gap >= winMs ? 'bad' : s.gap >= 2500 ? 'warn' : 'ok';
+  if (s.win && document.activeElement !== $('winSel')) {
+    if (![...$('winSel').options].some(o => +o.value === s.win)) $('winSel').add(new Option(s.win + ' s', s.win));
+    $('winSel').value = String(s.win);
+  }
   $('statusKv').innerHTML = `
     <div>Power</div><div>${s.usb ? '<span class="ok">USB (journey)</span>' : 'Battery'}</div>
     <div>Battery</div><div>${(s.batt / 1000).toFixed(2)} V (~${battPct}%)</div>
@@ -303,6 +320,7 @@ async function refreshStatus() {
       : '<span class="warn">None monitored. Add them on the Wedges tab.</span>'}</div>
     <div>Device clock</div><div>${s.valid ? fmtDate(s.time) + (Math.abs(drift) > 2 ? ` <span class="warn">(${drift > 0 ? '+' : ''}${drift}s)</span>` : '') : '<span class="bad">Not set</span>'}</div>
     <div>Uptime</div><div>${fmtDur(s.uptime)}</div>
+    <div>Detection</div><div>${s.win || '?'} s rolling window</div>
     <div>Longest gap</div><div>${s.pkts ? `<span class="${gapCls}">${(s.gap / 1000).toFixed(1)} s</span>` : '–'}
       <span class="muted">between packets of one Wedge, since last refresh${s.ci ? ` · link ${s.ci} ms` : ''}</span></div>
     <div>Scanner</div><div>${s.scan ? 'running' : 'idle'} <span class="muted">· ${(s.rpts ?? 0).toLocaleString()} reports · ${(s.pkts ?? 0).toLocaleString()} Wedge packets · ${s.srst ?? 0} restarts</span></div>
@@ -698,6 +716,15 @@ async function shareCsv() {
 $('btnConnect').onclick = () => (device && device.gatt.connected) ? disconnect() : connect();
 $('btnSync').onclick = () => syncClock().catch(e => toast(e.message, 4000));
 $('btnDiscover').onclick = discover;
+$('winSel').onchange = async () => {
+  const s = +$('winSel').value;
+  try {
+    await request('WIN ' + s, expectLine('OK WIN'));
+    toast(`Detection window set to ${s} s`);
+    $('winSel').blur();
+    await refreshStatus();
+  } catch (e) { toast(e.message, 4000); }
+};
 $('btnDownload').onclick = downloadLog;
 $('btnClear').onclick = clearLog;
 $('btnShare').onclick = shareCsv;
